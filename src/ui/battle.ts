@@ -31,16 +31,20 @@ export class BattleView {
       </div>
       <canvas id="test-canvas" aria-label="左が相手、右があなたの棒人間"></canvas>
       <p id="test-message" role="status" aria-live="polite"></p>
-      <div id="test-choice" class="test-buttons"><button data-target="3">3回勝負</button><button data-target="5">5回勝負</button></div>
-      <div id="test-hands" class="test-buttons" hidden><button data-hand="rock"><span class="hand-choice-symbol" aria-hidden="true">✊</span><span>グー</span></button><button data-hand="scissors"><span class="hand-choice-symbol" aria-hidden="true">✌️</span><span>チョキ</span></button><button data-hand="paper"><span class="hand-choice-symbol" aria-hidden="true">✋</span><span>パー</span></button></div>
-      <div id="test-action-area" hidden>
-        <progress id="test-time" max="1000" value="1000" aria-label="行動の残り時間"></progress>
-        <div class="test-buttons"><button id="test-attack" class="attack-button">攻撃</button><button id="test-defend" class="defend-button">防御</button></div>
+      <div id="test-controls" class="battle-controls">
+        <div id="test-choice" class="test-buttons battle-control-panel"><button data-target="3">3回勝負</button><button data-target="5">5回勝負</button></div>
+        <div id="test-hands" class="test-buttons battle-control-panel" inert aria-hidden="true"><button data-hand="rock"><span class="hand-choice-symbol" aria-hidden="true">✊</span><span>グー</span></button><button data-hand="scissors"><span class="hand-choice-symbol" aria-hidden="true">✌️</span><span>チョキ</span></button><button data-hand="paper"><span class="hand-choice-symbol" aria-hidden="true">✋</span><span>パー</span></button></div>
+        <div id="test-action-area" class="battle-control-panel" inert aria-hidden="true">
+          <progress id="test-time" max="${ACTION_LIMIT_MS}" value="${ACTION_LIMIT_MS}" aria-label="行動の残り時間"></progress>
+          <div class="test-buttons"><button id="test-attack" class="attack-button">攻撃</button><button id="test-defend" class="defend-button">防御</button></div>
+        </div>
+        <div id="test-feedback" class="battle-control-panel" inert aria-hidden="true">
+          <div id="test-details" class="test-details" hidden><p id="test-cpu-action"></p><p id="test-self-action"></p></div>
+          <button id="test-resume" hidden>再開する</button>
+          <button id="test-rematch" class="primary" hidden>もういちど</button>
+        </div>
       </div>
-      <div id="test-details" class="test-details" hidden><p id="test-cpu-action"></p><p id="test-self-action"></p></div>
       <p id="test-record" class="hint"></p>
-      <button id="test-resume" hidden>再開する</button>
-      <button id="test-rematch" class="primary" hidden>もういちど</button>
       <button id="test-quit" class="text-button">タイトルへ戻る</button>`;
     this.renderer = new BattleRenderer(this.element<HTMLCanvasElement>('#test-canvas'));
     this.game = transport ? new MultiplayerGame(transport, audio, (state) => this.render(state)) : new TestPlay(audio, (state) => this.render(state));
@@ -69,6 +73,13 @@ export class BattleView {
   }
 
   private element<T extends HTMLElement = HTMLElement>(selector: string): T { return this.panel.querySelector<T>(selector)!; }
+
+  private showControls(selector: string, visible: boolean): void {
+    const controls = this.element(selector);
+    // レイアウトには残し、非表示中のクリック・キーボード・読み上げを無効にする。
+    controls.inert = !visible;
+    controls.setAttribute('aria-hidden', String(!visible));
+  }
 
   open(): void {
     this.opened = true;
@@ -104,11 +115,12 @@ export class BattleView {
     this.element('#test-message').textContent = state.message;
     this.element('#test-message').classList.toggle('foul', state.phase === 'result' && state.result?.outcome.startsWith('foul') === true);
     this.element('#test-scoreboard').hidden = choice;
-    this.element('#test-choice').hidden = !choice;
+    this.showControls('#test-choice', choice);
     this.panel.querySelectorAll<HTMLButtonElement>('[data-target]').forEach((button) => { button.disabled = state.choiceLocked ?? false; });
-    this.element('#test-hands').hidden = !['hand', 'waiting', 'cue'].includes(state.phase);
+    this.showControls('#test-hands', ['hand', 'waiting', 'cue'].includes(state.phase));
     this.panel.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach((button) => { button.disabled = state.phase !== 'hand' || state.hand !== null; });
-    this.element('#test-action-area').hidden = state.phase !== 'action';
+    this.showControls('#test-action-area', state.phase === 'action');
+    this.showControls('#test-feedback', ['result', 'finished', 'paused', 'error'].includes(state.phase));
     for (const action of ['attack', 'defend']) this.element<HTMLButtonElement>(`#test-${action}`).disabled = state.phase !== 'action' || state.action !== null;
     this.element('#test-details').hidden = !['result', 'finished'].includes(state.phase);
     this.element('#test-cpu-action').textContent = `相手：${actionText(state.opponentAction)}`;

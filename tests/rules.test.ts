@@ -53,8 +53,8 @@ describe('同時閾値の境界', () => {
 });
 
 describe('行動の入力検証', () => {
-  it.each([0, 999, 999.999])('%s ms は有効', (ms) => expect(isActionRecord(action('attack', ms))).toBe(true));
-  it.each([-1, 1000, NaN, Infinity, -Infinity])('%s ms は無効', (ms) => {
+  it.each([0, 999, 1000, 1500, 1999, 1999.999])('%s ms は有効', (ms) => expect(isActionRecord(action('attack', ms))).toBe(true));
+  it.each([-1, 2000, 2001, NaN, Infinity, -Infinity])('%s ms は無効', (ms) => {
     expect(isActionRecord(action('attack', ms))).toBe(false);
     expect(() => judgeActions('host', action('attack', ms), action('none'))).toThrow();
   });

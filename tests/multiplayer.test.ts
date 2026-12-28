@@ -188,10 +188,23 @@ describe('両端末の判定・得点', () => {
     expect(s.games.guest.snapshot.result).toEqual({ outcome: 'foul-guard', points: 1, awardedTo: 'guest' });
   });
   it('双方の時間切れは明示的なnoneを送り、加点しない', async () => {
-    const s = pair(); await start(s); hands(s); await until(s, 'result');
+    const s = pair(); await start(s); hands(s); await until(s, 'action');
+    await advance(1000);
+    expect(s.games.host.snapshot.phase).toBe('action'); expect(s.games.host.snapshot.action).toBeNull();
+    expect(s.games.guest.snapshot.phase).toBe('action'); expect(s.games.guest.snapshot.action).toBeNull();
+    await until(s, 'result');
     const actions = s.logs.filter(({ body }) => body.type === 'ACTION').map(({ body }) => (body as Extract<GameBody, { type: 'ACTION' }>).record);
     expect(actions).toEqual([{ action: 'none', reactionMs: null }, { action: 'none', reactionMs: null }]);
     expect(s.games.host.snapshot.result?.outcome).toBe('no-point');
+  });
+  it('1秒を過ぎても2秒未満の入力で双方の判定を同期する', async () => {
+    const s = pair(); await start(s); hands(s); await until(s, 'action');
+    expect(await actAt(s, 'host', 'attack', 1500)).toBe(true);
+    expect(await actAt(s, 'guest', 'defend', 1800)).toBe(true);
+    await until(s, 'result');
+    expect(s.games.host.snapshot.result?.outcome).toBe('hit');
+    expect(s.games.host.snapshot.action?.reactionMs).toBe(1500);
+    expect(s.games.guest.snapshot.action?.reactionMs).toBe(1800);
   });
   it('相手のACTIONが届かないことをnoneにせず、通信異常で終了', async () => {
     const s = pair(); s.setDrop((from, body) => from === 'guest' && body.type === 'ACTION');

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestPlay } from '../src/game/testPlay';
 import type { PlaybackResult } from '../src/audio/audioManager';
+import { ACTION_LIMIT_MS } from '../src/config';
 
 function setup(hand = 0.4, action = 0, reaction = 0) {
   let finishCue!: (result: PlaybackResult) => void;
@@ -91,18 +92,18 @@ describe('掛け声と行動受付', () => {
     expect(s.game.snapshot.result?.outcome).toBe('hit');
     expect(s.game.snapshot.score?.points.host).toBe(1);
   });
-  it.each([999, 1000, 1001])('押下時に%s msの境界を検証し、遅いタイマーに依存しない', async (ms) => {
+  it.each([999, 1000, 1999, 2000, 2001])('押下時に%s msの境界を検証し、遅いタイマーに依存しない', async (ms) => {
     const s = setup(); await start(s); await reveal(s);
     s.time(ms);
-    expect(s.game.act('defend')).toBe(ms < 1000);
-    expect(s.game.snapshot.action?.action).toBe(ms < 1000 ? 'defend' : 'none');
+    expect(s.game.act('defend')).toBe(ms < ACTION_LIMIT_MS);
+    expect(s.game.snapshot.action?.action).toBe(ms < ACTION_LIMIT_MS ? 'defend' : 'none');
   });
   it('時間切れはnoneとnullで確定し、CPUの行動は隠しておく', async () => {
     const s = setup(); await start(s); await reveal(s);
     await vi.advanceTimersByTimeAsync(150);
     expect(s.game.snapshot.opponentAction).toBeNull();
     expect(s.game.snapshot.phase).toBe('action');
-    await vi.advanceTimersByTimeAsync(850);
+    await vi.advanceTimersByTimeAsync(ACTION_LIMIT_MS - 150);
     expect(s.game.snapshot.phase).toBe('result');
     expect(s.game.snapshot.action).toEqual({ action: 'none', reactionMs: null });
     expect(s.game.snapshot.result?.outcome).toBe('foul-hit');

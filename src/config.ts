@@ -1,5 +1,5 @@
-export const PROTOCOL_VERSION = 2;
-export const ACTION_LIMIT_MS = 1000;
+export const PROTOCOL_VERSION = 3;
+export const ACTION_LIMIT_MS = 2000;
 export const SAME_TIME_MS = 20;
 export const ICE_GATHER_TIMEOUT_MS = 15_000;
 export const CONNECT_TIMEOUT_MS = 20_000;

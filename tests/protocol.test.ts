@@ -33,7 +33,7 @@ it('対戦のホスト限定メッセージの権限を確認', () => {
 it.each([
   { type: 'MATCH_CHOICE', matchId: 0, target: 3 }, { type: 'MATCH_CHOICE', matchId: 1, target: 4 },
   { type: 'HAND_COMMIT', ...scope, hand: 'lizard' }, { type: 'HAND_COMMIT', matchId: 1, roundId: 0, hand: 'rock' },
-  { type: 'ACTION', ...scope, record: { action: 'attack', reactionMs: 1000 } },
+  { type: 'ACTION', ...scope, record: { action: 'attack', reactionMs: 2000 } },
   { type: 'ACTION', ...scope, record: { action: 'none', reactionMs: 0 } },
   { type: 'AUDIO_READY', ...scope, durationMs: -1 }, { type: 'AUDIO_READY', ...scope, durationMs: 30_001 },
   { type: 'SYNC_PING', pingId: 1, t0: Infinity }, { type: 'CUE_SCHEDULE', ...scope, cueId: 0, startAt: 1 },
@@ -50,4 +50,9 @@ it('ラウンド結果の手・行動・得点・通算を検証', () => {
   for (const malformed of [{ ...result, points: { host: 6, guest: 0 } }, { ...result, wins: { host: -1, guest: 0 } },
     { ...result, result: { outcome: 'guard', points: 1, awardedTo: 'host' } }, { ...result, actions: null }])
     expect(() => parseHost(malformed)).toThrow();
+});
+
+it.each([1000, 1500, 1999])('延長された受付内の%s msを両者の通信で受理', (reactionMs) => {
+  const body = { type: 'ACTION', ...scope, record: { action: 'attack', reactionMs } };
+  expect(parseHost(body).type).toBe('ACTION'); expect(parseGuest(body).type).toBe('ACTION');
 });
