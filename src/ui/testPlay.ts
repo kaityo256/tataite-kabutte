@@ -1,0 +1,133 @@
+import { ACTION_LIMIT_MS } from '../config';
+import type { AudioManager } from '../audio/audioManager';
+import { TestPlay, type TestState } from '../game/testPlay';
+import { TestRenderer } from '../animation/testRenderer';
+import type { ActionRecord, Hand } from '../types';
+
+const hands: Record<Hand, { icon: string; label: string }> = {
+  rock: { icon: '✊', label: 'グー' }, scissors: { icon: '✌️', label: 'チョキ' }, paper: { icon: '✋', label: 'パー' },
+};
+const actionText = (action: ActionRecord | null) => action
+  ? `${{ attack: '攻撃', defend: '防御', none: '何もしない' }[action.action]}${action.reactionMs === null ? '' : ` (${Math.round(action.reactionMs)}ms)`}` : '—';
+
+export class TestPlayView {
+  private game: TestPlay;
+  private renderer: TestRenderer;
+  private raf = 0;
+  private opened = false;
+  private lastPhase = '';
+
+  constructor(private readonly panel: HTMLElement, audio: AudioManager, onExit: () => void) {
+    panel.innerHTML = `
+      <h2 id="test-heading">テストプレイ</h2>
+      <p class="test-note">相手の手・攻撃／防御はランダム</p>
+      <div id="test-scoreboard" class="test-scoreboard">
+        <div><span>ランダムな相手</span><span id="test-cpu-hand" class="hand-display"><span class="hand-symbol" aria-hidden="true">？</span><span class="hand-name">未公開</span></span><span class="point-display"><strong id="test-cpu-score">0</strong>点</span></div>
+        <div class="test-target"><span id="test-target">3点先取</span><small id="test-round"></small></div>
+        <div><span>あなた</span><span id="test-self-hand" class="hand-display"><span class="hand-symbol" aria-hidden="true">？</span><span class="hand-name">未選択</span></span><span class="point-display"><strong id="test-self-score">0</strong>点</span></div>
+      </div>
+      <canvas id="test-canvas" aria-label="左がランダムな相手、右があなたの棒人間"></canvas>
+      <p id="test-message" role="status" aria-live="polite"></p>
+      <div id="test-choice" class="test-buttons"><button data-target="3">3回勝負</button><button data-target="5">5回勝負</button></div>
+      <div id="test-hands" class="test-buttons" hidden><button data-hand="rock"><span class="hand-choice-symbol" aria-hidden="true">✊</span><span>グー</span></button><button data-hand="scissors"><span class="hand-choice-symbol" aria-hidden="true">✌️</span><span>チョキ</span></button><button data-hand="paper"><span class="hand-choice-symbol" aria-hidden="true">✋</span><span>パー</span></button></div>
+      <div id="test-action-area" hidden>
+        <progress id="test-time" max="1000" value="1000" aria-label="行動の残り時間"></progress>
+        <div class="test-buttons"><button id="test-attack" class="attack-button">攻撃</button><button id="test-defend" class="defend-button">防御</button></div>
+      </div>
+      <div id="test-details" class="test-details" hidden><p id="test-cpu-action"></p><p id="test-self-action"></p></div>
+      <p id="test-record" class="hint"></p>
+      <button id="test-resume" hidden>再開する</button>
+      <button id="test-rematch" class="primary" hidden>もういちど</button>
+      <button id="test-quit" class="text-button">タイトルへ戻る</button>`;
+    this.renderer = new TestRenderer(this.element<HTMLCanvasElement>('#test-canvas'));
+    this.game = new TestPlay(audio, (state) => this.render(state));
+    panel.querySelectorAll<HTMLButtonElement>('[data-target]').forEach((button) => {
+      button.addEventListener('click', () => this.game.chooseTarget(Number(button.dataset.target) as 3 | 5));
+    });
+    panel.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach((button) => {
+      button.addEventListener('click', () => this.game.chooseHand(button.dataset.hand as Hand));
+    });
+    for (const action of ['attack', 'defend'] as const) {
+      const button = this.element<HTMLButtonElement>(`#test-${action}`);
+      button.addEventListener('pointerdown', (event) => {
+        if (event.isPrimary && event.button === 0) { event.preventDefault(); this.game.act(action); }
+      });
+      button.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault(); if (!event.repeat) this.game.act(action);
+        }
+      });
+      // スクリーンリーダー等のclickとpointerdownを同じ確定関数へ通す。
+      button.addEventListener('click', (event) => { if (event.detail === 0) this.game.act(action); });
+    }
+    this.element('#test-resume').addEventListener('click', () => this.game.resume());
+    this.element('#test-rematch').addEventListener('click', () => this.game.rematch());
+    this.element('#test-quit').addEventListener('click', () => { this.close(); onExit(); });
+  }
+
+  private element<T extends HTMLElement = HTMLElement>(selector: string): T { return this.panel.querySelector<T>(selector)!; }
+
+  open(): void {
+    this.opened = true;
+    this.lastPhase = '';
+    this.game.start();
+    const frame = () => {
+      if (!this.opened) return;
+      const state = this.game.snapshot;
+      const now = performance.now();
+      this.renderer.draw(state, now);
+      this.element<HTMLProgressElement>('#test-time').value = state.actionStartedAt === null
+        ? ACTION_LIMIT_MS : Math.max(0, ACTION_LIMIT_MS - (now - state.actionStartedAt));
+      this.raf = requestAnimationFrame(frame);
+    };
+    cancelAnimationFrame(this.raf);
+    this.raf = requestAnimationFrame(frame);
+  }
+
+  close(): void {
+    this.opened = false;
+    cancelAnimationFrame(this.raf);
+    this.game.end();
+  }
+
+  pause(message?: string): void { this.game.pause(message); }
+
+  private render(state: TestState): void {
+    this.panel.dataset.phase = state.phase;
+    const choice = state.phase === 'choice';
+    const finished = state.phase === 'finished';
+    const stopped = state.phase === 'paused' || state.phase === 'error';
+    this.element('#test-heading').textContent = finished ? state.message : 'テストプレイ';
+    this.element('#test-message').textContent = state.message;
+    this.element('#test-message').classList.toggle('foul', state.phase === 'result' && state.result?.outcome.startsWith('foul') === true);
+    this.element('#test-scoreboard').hidden = choice;
+    this.element('#test-choice').hidden = !choice;
+    this.element('#test-hands').hidden = !['hand', 'cue'].includes(state.phase);
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach((button) => { button.disabled = state.phase !== 'hand'; });
+    this.element('#test-action-area').hidden = state.phase !== 'action';
+    for (const action of ['attack', 'defend']) this.element<HTMLButtonElement>(`#test-${action}`).disabled = state.phase !== 'action' || state.action !== null;
+    this.element('#test-details').hidden = !['result', 'finished'].includes(state.phase);
+    this.element('#test-cpu-action').textContent = `相手：${actionText(state.opponentAction)}`;
+    this.element('#test-self-action').textContent = `自分：${actionText(state.action)}`;
+    this.element('#test-resume').hidden = !stopped;
+    this.element('#test-rematch').hidden = !finished;
+    this.element('#test-record').textContent = state.score ? `テストプレイ通算：${state.score.wins.host}勝${state.score.wins.guest}敗` : '3回勝負＝3点先取 ／ 5回勝負＝5点先取';
+    this.element('#test-cpu-score').textContent = String(state.score?.points.guest ?? 0);
+    this.element('#test-self-score').textContent = String(state.score?.points.host ?? 0);
+    this.element('#test-target').textContent = `${state.score?.target ?? 3}点先取`;
+    this.element('#test-round').textContent = state.round ? `${state.round}ラウンド目` : '';
+    for (const [selector, hand, empty] of [
+      ['#test-cpu-hand', state.opponentHand, '未公開'], ['#test-self-hand', state.hand, '未選択'],
+    ] as const) {
+      const display = this.element(selector);
+      display.querySelector('.hand-symbol')!.textContent = hand ? hands[hand].icon : '？';
+      display.querySelector('.hand-name')!.textContent = hand ? hands[hand].label : empty;
+    }
+    if (this.opened && state.phase !== this.lastPhase) {
+      const selector = choice ? '[data-target]' : state.phase === 'hand' ? '[data-hand]'
+        : state.phase === 'action' ? '#test-attack' : finished ? '#test-rematch' : stopped ? '#test-resume' : null;
+      if (selector) this.element(selector).focus({ preventScroll: true });
+    }
+    this.lastPhase = state.phase;
+  }
+}

@@ -1,10 +1,17 @@
 # クレジット・素材配置状況
 
-この接続テスト版には音声素材を含みません。
+掛け声は「掛け声を聴く」から試聴できます。
 
-## 予定している音声素材（未使用）
+## 掛け声
 
-- 掛け声：[VOICEVOX](https://voicevox.hiroshiba.jp/)を利用予定。音声ライブラリ・キャラクター未確定。音声を採用する際に正確なキャラクター名と利用規約を確認して追記する。
+- クレジット：**VOICEVOX:春日部つむぎ**
+- 素材：ユーザー提供の `tataite.wav`（掛け声）。原音を `audio/voice/janken.wav` に移動し、同じ音声をOgg Vorbisに変換して `audio/voice/janken.ogg` に配置。
+- 提供元：[VOICEVOX 春日部つむぎ](https://voicevox.hiroshiba.jp/product/kasukabe_tsumugi/)
+- 利用条件：[VOICEVOX ソフトウェア利用規約](https://voicevox.hiroshiba.jp/term/)および[春日部つむぎ利用規約](https://tsumugi-official.studio.site/rule)に従う。音声の利用・再配布時にも、クレジットを表示し、両規約を遵守すること。
+- 音声の権利は、ゲームコードや他ライブラリのライセンスとは別に扱う。
+
+## 予定している効果音（未使用）
+
 - 効果音：[Kenney – Interface Sounds](https://www.kenney.nl/assets/interface-sounds)を利用予定。素材未取得・付属ライセンス未確認。取得時に確認して追記する。
 
 ## 使用ライブラリ

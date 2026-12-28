@@ -1,8 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
 const libraries = [
-  ['qrcode', 'LICENSE'], ['jsqr', 'LICENSE'], ['pako', 'LICENSE'],
-  ['dijkstrajs', 'LICENSE'], ['pngjs', 'LICENSE'],
+  ['qrcode', 'license'], ['jsqr', 'LICENSE'], ['pako', 'LICENSE'],
+  ['dijkstrajs', 'LICENSE.md'], ['pngjs', 'LICENSE'],
 ];
 const notices = await Promise.all(libraries.map(async ([name, filename]) =>
   `===== ${name} =====\n${await readFile(new URL(`../node_modules/${name}/${filename}`, import.meta.url), 'utf8')}`,

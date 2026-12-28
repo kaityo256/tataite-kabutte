@@ -2,6 +2,8 @@ import './style.css';
 import { Peer, errorText, type PairingState } from './network/peer';
 import { drawQr } from './qr/generator';
 import { Scanner } from './qr/scanner';
+import { AudioManager } from './audio/audioManager';
+import { TestPlayView } from './ui/testPlay';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML = `
@@ -15,6 +17,7 @@ app.innerHTML = `
     <button id="scan" class="primary"><span id="scanned" aria-hidden="true">○</span><span>相手をスキャンする</span><span id="scan-state" class="button-state">未完了</span></button>
     <button id="show-qr"><span id="self-read" aria-hidden="true">○</span><span>自分をスキャンしてもらう</span><span id="qr-state" class="button-state">未完了</span></button>
     <p class="hint">片方がQRを見せる → 相手が読む → 役割を交代</p>
+    <button id="test-play" class="test-play-button" aria-description="1台で、ランダムな相手と遊べます">テストプレイ</button>
   </section>
   <section id="qr-view" hidden aria-label="接続用QRコード">
     <h2>このQRを相手に見せてください</h2>
@@ -37,14 +40,20 @@ app.innerHTML = `
     <p id="verified" hidden>双方向の通信を確認できました。<br>対戦機能は次の開発フェーズで追加します。</p>
     <button id="end">接続を終了する</button>
   </section>
+  <section id="test-play-view" hidden aria-label="ランダムな相手とのテストプレイ"></section>
+  <section id="audio-controls" aria-label="掛け声の試聴">
+    <div class="audio-buttons"><button id="cue-play">掛け声を聴く</button><button id="cue-stop" hidden>停止</button></div>
+    <label class="volume-control" for="cue-volume">音量 <input id="cue-volume" type="range" min="0" max="100" value="80" aria-valuetext="80%" /></label>
+    <p id="audio-status" class="hint" role="status" aria-live="polite">VOICEVOX:春日部つむぎ</p>
+  </section>
   <p id="status" role="status" aria-live="polite"></p>
   <footer><p id="network-note">同じWi-Fiでお試しください。端末間通信が禁止されたネットワークでは接続できません。</p>
     <div class="footer-actions"><button id="reset" class="text-button">接続をやり直す</button><button id="credits-open" class="text-button">クレジット</button></div>
   </footer>
   <dialog id="credits" aria-labelledby="credits-title">
     <h2 id="credits-title">クレジット</h2>
-    <p>この接続テスト版には音声素材を含みません。</p>
-    <p>掛け声：<a href="https://voicevox.hiroshiba.jp/" target="_blank" rel="noopener noreferrer">VOICEVOX</a>を利用予定。音声ライブラリ・キャラクター未確定。</p>
+    <p>掛け声は「掛け声を聴く」から試聴できます。</p>
+    <p>掛け声：<strong>VOICEVOX:春日部つむぎ</strong><br><a href="https://voicevox.hiroshiba.jp/product/kasukabe_tsumugi/" target="_blank" rel="noopener noreferrer">提供元</a> · <a href="https://voicevox.hiroshiba.jp/term/" target="_blank" rel="noopener noreferrer">VOICEVOX利用規約</a> · <a href="https://tsumugi-official.studio.site/rule" target="_blank" rel="noopener noreferrer">春日部つむぎ利用規約</a></p>
     <p>効果音：<a href="https://www.kenney.nl/assets/interface-sounds" target="_blank" rel="noopener noreferrer">Kenney – Interface Sounds</a>を利用予定。素材未取得・付属ライセンス未確認。</p>
     <p>QR生成：qrcode / MIT<br>QR読み取り：jsQR / Apache-2.0<br>圧縮：pako / MIT・Zlib</p>
     <p><a href="${import.meta.env.BASE_URL}assets/CREDITS.md" target="_blank" rel="noopener noreferrer">ライブラリの出典と素材の配置状況</a></p>
@@ -55,22 +64,53 @@ function element<T extends HTMLElement>(selector: string): T { return app.queryS
 const scanner = new Scanner();
 const video = element<HTMLVideoElement>('#camera');
 const qrCanvas = element<HTMLCanvasElement>('#qr');
-let view: 'pairing' | 'qr-view' | 'camera-view' | 'connected' = 'pairing';
+let view: 'pairing' | 'qr-view' | 'camera-view' | 'connected' | 'test-play-view' = 'pairing';
+let testPlay: TestPlayView | null = null;
 let lastQr: string | null = null;
 let uiGeneration = 0;
 let qrGeneration = 0;
+let previewGeneration = 0;
+let previewing = false;
+const cuePlay = element<HTMLButtonElement>('#cue-play');
+const cueStop = element<HTMLButtonElement>('#cue-stop');
+const audioStatus = element('#audio-status');
+const audio = new AudioManager(import.meta.env.BASE_URL, (state) => {
+  if (!previewing) return;
+  if (state === 'loading') audioStatus.textContent = '掛け声を読み込んでいます…';
+  if (state === 'playing') audioStatus.textContent = '再生中 · VOICEVOX:春日部つむぎ';
+}, () => {
+  if (view === 'test-play-view') testPlay?.pause('音声が中断されました。このラウンドは無得点でやり直します。');
+  else stopPreview('音声が中断されました。もう一度「掛け声を聴く」を押してください。');
+});
+
+function stopPreview(message = '再生を停止しました。'): void {
+  previewGeneration++;
+  audio.stop();
+  if (previewing) audioStatus.textContent = message;
+  previewing = false;
+  cuePlay.disabled = false;
+  cueStop.hidden = true;
+}
 
 function show(next: typeof view): void {
+  if (view === 'test-play-view' && next !== view) testPlay?.close();
+  if (next !== view) stopPreview();
   scanner.stop();
   video.srcObject = null;
   view = next;
-  for (const name of ['pairing', 'qr-view', 'camera-view', 'connected']) element(`#${name}`).hidden = name !== next;
-  element('#stage').hidden = next === 'qr-view' || next === 'camera-view';
+  for (const name of ['pairing', 'qr-view', 'camera-view', 'connected', 'test-play-view']) element(`#${name}`).hidden = name !== next;
+  element('#stage').hidden = next === 'qr-view' || next === 'camera-view' || next === 'test-play-view';
+  element('#audio-controls').hidden = next === 'qr-view' || next === 'camera-view';
+  app.classList.toggle('testing', next === 'test-play-view');
+  element('#status').hidden = next === 'test-play-view';
+  element('footer').hidden = next === 'test-play-view';
   const heading = element<HTMLElement>(`#${next} h2`);
   if (heading) { heading.tabIndex = -1; heading.focus(); }
 }
 
 function render(state: PairingState): void {
+  if (view === 'test-play-view') return;
+  if (['idle', 'error', 'ending'].includes(state.phase) && previewing) stopPreview();
   element('#status').textContent = state.message;
   element('#status').classList.toggle('error', state.phase === 'error');
   element('#scanned').textContent = state.scanned ? '✓' : '○';
@@ -115,6 +155,16 @@ function render(state: PairingState): void {
 
 const peer = new Peer(render);
 render(peer.state);
+testPlay = new TestPlayView(element('#test-play-view'), audio, () => {
+  show('pairing');
+  render(peer.state);
+});
+element('#test-play').addEventListener('click', () => {
+  stopPreview();
+  peer.reset();
+  show('test-play-view');
+  testPlay!.open();
+});
 
 async function startCamera(): Promise<void> {
   show('camera-view');
@@ -147,23 +197,52 @@ app.querySelectorAll<HTMLButtonElement>('.back').forEach((button) => button.addE
   ++uiGeneration;
   show('pairing');
 }));
-element('#reset').addEventListener('click', () => peer.end());
-element('#end').addEventListener('click', () => peer.end());
+element('#reset').addEventListener('click', () => { stopPreview(); peer.end(); });
+element('#end').addEventListener('click', () => { stopPreview(); peer.end(); });
 element('#test-send').addEventListener('click', () => peer.sendTest());
+cuePlay.addEventListener('click', () => {
+  if (previewing) return;
+  const generation = ++previewGeneration;
+  previewing = true;
+  cuePlay.disabled = true;
+  cueStop.hidden = false;
+  audioStatus.textContent = '音声を準備しています…';
+  void audio.playCue().then((result) => {
+    if (generation === previewGeneration) audioStatus.textContent = result === 'ended' ? '再生が終わりました。' : '再生を停止しました。';
+  }).catch((error: unknown) => {
+    if (generation === previewGeneration) audioStatus.textContent = errorText(error);
+  }).finally(() => {
+    if (generation !== previewGeneration) return;
+    previewing = false;
+    cuePlay.disabled = false;
+    cueStop.hidden = true;
+  });
+});
+cueStop.addEventListener('click', () => stopPreview());
+element<HTMLInputElement>('#cue-volume').addEventListener('input', (event) => {
+  const input = event.currentTarget as HTMLInputElement;
+  audio.setVolume(input.valueAsNumber / 100);
+  input.setAttribute('aria-valuetext', `${input.value}%`);
+});
 const credits = element<HTMLDialogElement>('#credits');
-element('#credits-open').addEventListener('click', () => { scanner.stop(); video.srcObject = null; credits.showModal(); });
+element('#credits-open').addEventListener('click', () => { stopPreview(); scanner.stop(); video.srcObject = null; credits.showModal(); });
 element('#credits-close').addEventListener('click', () => credits.close());
 credits.addEventListener('close', () => { if (view === 'camera-view') void startCamera(); });
-window.addEventListener('pagehide', () => { scanner.stop(); peer.reset(); });
+window.addEventListener('pagehide', () => {
+  if (view === 'test-play-view') show('pairing');
+  stopPreview(); audio.dispose(); scanner.stop(); peer.reset();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    if (view === 'test-play-view') testPlay?.pause();
+    stopPreview();
     scanner.stop();
     video.srcObject = null;
     if (view === 'camera-view') show('pairing');
   }
 });
 
-// 接続検証用のタイトル絵。ゲームの描画・状態管理は次フェーズで分離する。
+// タイトルの静止画。テストプレイの描画はanimation/testRendererで管理する。
 function drawStage(): void {
   const canvas = element<HTMLCanvasElement>('#stage');
   const ctx = canvas.getContext('2d');
