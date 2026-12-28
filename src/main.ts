@@ -4,6 +4,7 @@ import { drawQr } from './qr/generator';
 import { Scanner } from './qr/scanner';
 import { AudioManager } from './audio/audioManager';
 import { TestPlayView } from './ui/testPlay';
+import siteQrUrl from '../qrcode.png';
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML = `
@@ -48,7 +49,7 @@ app.innerHTML = `
   </section>
   <p id="status" role="status" aria-live="polite"></p>
   <footer><p id="network-note">同じWi-Fiでお試しください。端末間通信が禁止されたネットワークでは接続できません。</p>
-    <div class="footer-actions"><button id="reset" class="text-button">接続をやり直す</button><button id="credits-open" class="text-button">クレジット</button></div>
+    <div class="footer-actions"><button id="reset" class="text-button">接続をやり直す</button><div class="footer-links"><button id="credits-open" class="text-button">クレジット</button><button id="site-qr-open" class="text-button">このサイトのQRコード</button></div></div>
   </footer>
   <dialog id="credits" aria-labelledby="credits-title">
     <h2 id="credits-title">クレジット</h2>
@@ -58,6 +59,12 @@ app.innerHTML = `
     <p>QR生成：qrcode / MIT<br>QR読み取り：jsQR / Apache-2.0<br>圧縮：pako / MIT・Zlib</p>
     <p><a href="${import.meta.env.BASE_URL}assets/CREDITS.md" target="_blank" rel="noopener noreferrer">ライブラリの出典と素材の配置状況</a></p>
     <button id="credits-close" autofocus>閉じる</button>
+  </dialog>
+  <dialog id="site-qr" aria-labelledby="site-qr-title" aria-describedby="site-qr-description">
+    <h2 id="site-qr-title">このサイトのQRコード</h2>
+    <p id="site-qr-description">別の端末で読み取ると、このサイトを開けます。</p>
+    <div class="site-qr-frame"><img id="site-qr-image" src="${siteQrUrl}" width="512" height="512" alt="このサイトを開くQRコード" /></div>
+    <button id="site-qr-close" autofocus>閉じる</button>
   </dialog>`;
 
 function element<T extends HTMLElement>(selector: string): T { return app.querySelector<T>(selector)!; }
@@ -224,10 +231,14 @@ element<HTMLInputElement>('#cue-volume').addEventListener('input', (event) => {
   audio.setVolume(input.valueAsNumber / 100);
   input.setAttribute('aria-valuetext', `${input.value}%`);
 });
-const credits = element<HTMLDialogElement>('#credits');
-element('#credits-open').addEventListener('click', () => { stopPreview(); scanner.stop(); video.srcObject = null; credits.showModal(); });
-element('#credits-close').addEventListener('click', () => credits.close());
-credits.addEventListener('close', () => { if (view === 'camera-view') void startCamera(); });
+for (const name of ['credits', 'site-qr']) {
+  const dialog = element<HTMLDialogElement>(`#${name}`);
+  element(`#${name}-open`).addEventListener('click', () => {
+    stopPreview(); scanner.stop(); video.srcObject = null; dialog.showModal();
+  });
+  element(`#${name}-close`).addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => { if (view === 'camera-view') void startCamera(); });
+}
 window.addEventListener('pagehide', () => {
   if (view === 'test-play-view') show('pairing');
   stopPreview(); audio.dispose(); scanner.stop(); peer.reset();

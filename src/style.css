@@ -26,7 +26,9 @@ button:disabled { opacity: .6; cursor: default; }
 #status.error, #camera-error { color: #9f2e1e; background: #ffebe4; }
 #camera-error:empty { display: none; }
 footer { font-size: 11px; text-align: center; color: #586467; }
-.footer-actions { display: flex; justify-content: center; gap: 16px; }
+.footer-actions { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 0 12px; }
+.footer-links { display: flex; justify-content: center; gap: 12px; }
+.footer-actions .text-button { white-space: nowrap; }
 .text-button { width: auto; border: 0; box-shadow: none; background: transparent; font-size: 12px; padding: 4px 8px; margin: 0; text-decoration: underline; text-underline-offset: 4px; }
 #qr-box { margin: auto; width: min(100%, 360px); background: white; border-radius: 12px; min-height: 120px; display: grid; place-items: center; overflow: hidden; }
 #qr { width: 100%; height: auto; image-rendering: pixelated; }
@@ -40,6 +42,9 @@ footer { font-size: 11px; text-align: center; color: #586467; }
 dialog { width: min(90vw, 460px); max-height: 85svh; border: 2px solid #263d42; border-radius: 18px; padding: 24px; background: #faf5e9; color: #263d42; font-size: 14px; }
 dialog p { margin: 12px 0; }
 dialog::backdrop { background: #172c36b3; }
+#site-qr { text-align: center; }
+.site-qr-frame { width: min(100%, 360px, 50svh); padding: 32px; margin: 16px auto; background: #ffffff; }
+#site-qr-image { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 a { color: #176e65; }
 .test-play-button { border-color: #258e8b; background: #e6f0e8; box-shadow: 0 3px 0 #258e8b; }
 .testing { gap: 5px !important; }
