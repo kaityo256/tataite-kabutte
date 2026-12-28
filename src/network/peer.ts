@@ -1,7 +1,8 @@
-import { CONNECT_TIMEOUT_MS, DISCONNECT_GRACE_MS, ICE_GATHER_TIMEOUT_MS, MESSAGE_TIMEOUT_MS } from '../config';
+import { CONNECT_TIMEOUT_MS, DISCONNECT_GRACE_MS, ICE_GATHER_TIMEOUT_MS, MESSAGE_TIMEOUT_MS, PROTOCOL_VERSION } from '../config';
 import { otherPlayer, type PlayerId } from '../types';
 import { parseMessage, type Body } from './protocol';
 import { checkSignalRole, decodeSignal, encodeSignal, type Signal } from './signaling';
+import { isGameBody, type GameBody } from './gameProtocol';
 
 export interface PairingState {
   phase: 'idle' | 'preparing' | 'pairing' | 'connecting' | 'connected' | 'ending' | 'error';
@@ -12,10 +13,11 @@ export interface PairingState {
   testSent: boolean;
   testReceived: boolean;
   testConfirmed: boolean;
+  unstable: boolean;
 }
 
 const initial = (): PairingState => ({ phase: 'idle', scanned: false, selfRead: false, qr: null,
-  message: '2台を同じWi-Fiにつないで、QRを交換しましょう。', testSent: false, testReceived: false, testConfirmed: false });
+  message: '2台を同じWi-Fiにつないで、QRを交換しましょう。', testSent: false, testReceived: false, testConfirmed: false, unstable: false });
 
 export function waitForIce(pc: RTCPeerConnection, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -51,6 +53,15 @@ export class Peer {
   private heartbeatTimer?: ReturnType<typeof setTimeout>;
   private heartbeat: string | null = null;
   private testNonce: string | null = null;
+  private gameListeners = new Set<(message: GameBody) => void>();
+
+  get playerId(): PlayerId | null { return this.role; }
+  subscribeGame(listener: (message: GameBody) => void): () => void {
+    this.gameListeners.add(listener);
+    return () => this.gameListeners.delete(listener);
+  }
+  sendGame(body: GameBody): boolean { return this.state.phase === 'connected' && this.send(body); }
+  disconnect(message: string): void { this.fail(message); }
 
   constructor(private readonly onChange: (state: PairingState) => void) {}
 
@@ -87,6 +98,7 @@ export class Peer {
     this.sequence = this.receivedSequence = 0;
     this.hello = this.ready = false;
     this.heartbeat = this.testNonce = null;
+    this.gameListeners.clear();
   }
 
   private fail(message: string): void {
@@ -113,10 +125,14 @@ export class Peer {
         case 'failed': case 'closed':
           this.fail('対戦相手との接続が切れました。同じWi-Fiと端末間通信の設定を確認してください。'); break;
         case 'disconnected':
+          if (this.state.phase === 'connected') this.update({ unstable: true, message: '接続が不安定です。復帰を待っています…' });
           if (!this.disconnectTimer || !this.timers.has(this.disconnectTimer))
             this.disconnectTimer = this.later(() => this.fail('対戦相手との接続が切れました。'), DISCONNECT_GRACE_MS);
           break;
-        case 'connected': this.clear(this.disconnectTimer); break;
+        case 'connected':
+          this.clear(this.disconnectTimer);
+          if (this.state.unstable) this.update({ unstable: false, message: '接続が復帰しました。' });
+          break;
       }
     };
     return pc;
@@ -224,11 +240,13 @@ export class Peer {
               break;
             case 'PING': this.send({ type: 'PONG', nonce: message.nonce }); break;
             case 'PONG': if (message.nonce === this.heartbeat) { this.heartbeat = null; this.clear(this.heartbeatTimer); } break;
+            default:
+              if (isGameBody(message)) for (const listener of this.gameListeners) listener(message);
           }
         }
         if (this.hello && this.ready && this.state.phase !== 'connected') {
           this.clear(this.connectTimer);
-          this.update({ phase: 'connected', scanned: true, selfRead: true, qr: null, message: '接続できました！ 双方向の送信を確認してください。' });
+          this.update({ phase: 'connected', scanned: true, selfRead: true, qr: null, message: '接続できました！ 対戦を準備しています…' });
           this.scheduleHeartbeat();
         }
       } catch (error) { this.fail(errorText(error)); }
@@ -245,7 +263,7 @@ export class Peer {
   private send(body: Body): boolean {
     if (this.channel?.readyState !== 'open' || !this.sessionId) return false;
     try {
-      this.channel.send(JSON.stringify({ ...body, protocolVersion: 1, sessionId: this.sessionId, messageId: String(++this.sequence) }));
+      this.channel.send(JSON.stringify({ ...body, protocolVersion: PROTOCOL_VERSION, sessionId: this.sessionId, messageId: String(++this.sequence) }));
       return true;
     } catch { this.fail('相手に送信できませんでした。'); return false; }
   }

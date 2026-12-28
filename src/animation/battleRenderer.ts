@@ -1,13 +1,13 @@
-import type { TestState } from '../game/testPlay';
+import type { BattleState } from '../game/state';
 import type { PlayerId } from '../types';
 
 type Pose = 'idle' | 'janken' | 'hammer' | 'attack' | 'defend' | 'hit' | 'angry' | 'celebrate' | 'sad';
 
 /** 得点の確定結果だけを参照して描画する。描画からゲーム状態を変更しない。 */
-export class TestRenderer {
+export class BattleRenderer {
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
-  draw(state: TestState, now: number): void {
+  draw(state: BattleState, now: number): void {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) return;
     const ratio = Math.min(devicePixelRatio || 1, 3);
@@ -33,7 +33,7 @@ export class TestRenderer {
     }
   }
 
-  private pose(state: TestState, player: PlayerId, elapsed: number): Pose {
+  private pose(state: BattleState, player: PlayerId, elapsed: number): Pose {
     if (state.phase === 'finished') return state.score?.winner === player ? 'celebrate' : 'sad';
     if (state.phase === 'cue') return 'janken';
     if (state.phase === 'action' && player === 'host') {

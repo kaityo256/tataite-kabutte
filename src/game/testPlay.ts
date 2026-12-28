@@ -3,30 +3,15 @@ import {
   TEST_CPU_MAX_REACTION_MS, TEST_CPU_MIN_REACTION_MS,
 } from '../config';
 import type { AudioManager } from '../audio/audioManager';
-import type { ActionRecord, Hand, PlayerId, RoundResult, Target } from '../types';
+import type { ActionRecord, Hand, RoundResult, Target } from '../types';
 import { isHand, judgeActions, judgeRps } from './rules';
-import { applyResult, newMatch, type ScoreState } from './score';
+import { applyResult, newMatch } from './score';
+import { initialBattle, type BattleState } from './state';
 
-export type TestPhase = 'inactive' | 'choice' | 'starting' | 'hand' | 'cue' | 'action' | 'tie' | 'result' | 'finished' | 'paused' | 'error';
-export interface TestState {
-  phase: TestPhase;
-  phaseStartedAt: number;
-  round: number;
-  score: ScoreState | null;
-  hand: Hand | null;
-  opponentHand: Hand | null;
-  action: ActionRecord | null;
-  opponentAction: ActionRecord | null;
-  actionStartedAt: number | null;
-  rpsWinner: PlayerId | null;
-  result: RoundResult | null;
-  message: string;
-}
+export type TestState = BattleState;
 
 type CueAudio = Pick<AudioManager, 'prepare' | 'playCue' | 'stop'>;
-const initial = (): TestState => ({ phase: 'inactive', phaseStartedAt: 0, round: 0, score: null,
-  hand: null, opponentHand: null, action: null, opponentAction: null, actionStartedAt: null,
-  rpsWinner: null, result: null, message: '' });
+const initial = initialBattle;
 
 /** 1端末用のテストプレイ。host=自分、guest=ランダムな相手。通信状態は扱わない。 */
 export class TestPlay {

@@ -12,6 +12,8 @@ vi.mock('../src/network/signaling', () => ({
 }));
 
 import { Peer, waitForIce } from '../src/network/peer';
+import { MultiplayerGame } from '../src/game/multiplayer';
+import type { GameTransport } from '../src/network/gameProtocol';
 
 class FakeChannel {
   label = 'tkjp-v1';
@@ -171,6 +173,21 @@ describe('ペアリングとDataChannel', () => {
     await host.acceptQr(JSON.stringify({ ...signal, type: 'answer' }));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(host.state.phase).toBe('error'); expect(pc.connectionState).toBe('closed');
+  });
+  it('実際のPeerプロトコルを通して二人対戦の選択まで自動進行', async () => {
+    const [host, guest] = await paired();
+    const transport = (peer: Peer): GameTransport => ({ role: peer.playerId!, send: (body) => peer.sendGame(body),
+      subscribe: (listener) => peer.subscribeGame(listener), disconnect: (message) => peer.disconnect(message) });
+    const audio = { prepare: async () => {}, playCue: async () => 'ended' as const, stop: () => {}, cueDurationMs: 1000 };
+    const a = new MultiplayerGame(transport(host), audio, () => {});
+    const b = new MultiplayerGame(transport(guest), audio, () => {});
+    a.start(); b.start(); await vi.advanceTimersByTimeAsync(500);
+    expect(a.snapshot.phase).toBe('choice'); expect(b.snapshot.phase).toBe('choice');
+    a.chooseTarget(5); b.chooseTarget(3); await vi.advanceTimersByTimeAsync(1100);
+    expect(a.snapshot.phase).toBe('hand'); expect(b.snapshot.phase).toBe('hand');
+    expect(a.snapshot.score?.target).toBe(3); expect(b.snapshot.score?.target).toBe(3);
+    expect(host.state.phase).toBe('connected'); expect(guest.state.phase).toBe('connected');
+    a.end(); b.end();
   });
 });
 

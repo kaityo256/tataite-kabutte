@@ -1,9 +1,10 @@
 import { PROTOCOL_VERSION } from '../config';
 import type { PlayerId } from '../types';
 import { isSessionId } from './ids';
+import { validateGameBody, type GameBody } from './gameProtocol';
 
-// Phase 1の接続検証プロトコル。対戦メッセージは次フェーズで追加する。
 export type Body =
+  | GameBody
   | { type: 'HELLO'; role: PlayerId }
   | { type: 'READY' }
   | { type: 'TEST'; nonce: string }
@@ -13,7 +14,7 @@ export type Body =
   | { type: 'END_SESSION' }
   | { type: 'END_ACK' };
 
-export type Message = Body & { protocolVersion: 1; sessionId: string; messageId: string };
+export type Message = Body & { protocolVersion: typeof PROTOCOL_VERSION; sessionId: string; messageId: string };
 
 export function parseMessage(raw: unknown, sessionId: string, remoteRole: PlayerId): Message {
   if (typeof raw !== 'string' || raw.length > 4096) throw new Error('通信データのサイズまたは形式が不正です。');
@@ -31,7 +32,7 @@ export function parseMessage(raw: unknown, sessionId: string, remoteRole: Player
     case 'TEST': case 'TEST_ACK': case 'PING': case 'PONG':
       if (!isSessionId(m.nonce)) throw new Error('確認メッセージが不正です。');
       break;
-    default: throw new Error('未対応の通信メッセージです。');
+    default: validateGameBody(m, remoteRole);
   }
   return m as Message;
 }

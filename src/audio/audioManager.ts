@@ -29,6 +29,8 @@ export class AudioManager {
     private readonly onInterrupted: () => void = () => {},
   ) {}
 
+  get cueDurationMs(): number | null { return this.buffer ? this.buffer.duration * 1000 : null; }
+
   private getContext(): AudioContext {
     if (this.context?.state === 'closed') this.dispose();
     if (!this.context) {

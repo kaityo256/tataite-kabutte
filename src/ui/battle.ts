@@ -1,7 +1,10 @@
 import { ACTION_LIMIT_MS } from '../config';
 import type { AudioManager } from '../audio/audioManager';
-import { TestPlay, type TestState } from '../game/testPlay';
-import { TestRenderer } from '../animation/testRenderer';
+import { TestPlay } from '../game/testPlay';
+import { MultiplayerGame } from '../game/multiplayer';
+import type { BattleController, BattleState } from '../game/state';
+import type { GameTransport } from '../network/gameProtocol';
+import { BattleRenderer } from '../animation/battleRenderer';
 import type { ActionRecord, Hand } from '../types';
 
 const hands: Record<Hand, { icon: string; label: string }> = {
@@ -10,23 +13,23 @@ const hands: Record<Hand, { icon: string; label: string }> = {
 const actionText = (action: ActionRecord | null) => action
   ? `${{ attack: '攻撃', defend: '防御', none: '何もしない' }[action.action]}${action.reactionMs === null ? '' : ` (${Math.round(action.reactionMs)}ms)`}` : '—';
 
-export class TestPlayView {
-  private game: TestPlay;
-  private renderer: TestRenderer;
+export class BattleView {
+  private game: BattleController;
+  private renderer: BattleRenderer;
   private raf = 0;
   private opened = false;
   private lastPhase = '';
 
-  constructor(private readonly panel: HTMLElement, audio: AudioManager, onExit: () => void) {
+  constructor(private readonly panel: HTMLElement, audio: AudioManager, onExit: () => void, private readonly transport?: GameTransport) {
     panel.innerHTML = `
-      <h2 id="test-heading">テストプレイ</h2>
-      <p class="test-note">相手の手・攻撃／防御はランダム</p>
+      <h2 id="test-heading">${transport ? '二人対戦' : 'テストプレイ'}</h2>
+      <p class="test-note">${transport ? '相手と手を選び、掛け声が終わったら攻撃・防御！' : '相手の手・攻撃／防御はランダム'}</p>
       <div id="test-scoreboard" class="test-scoreboard">
-        <div><span>ランダムな相手</span><span id="test-cpu-hand" class="hand-display"><span class="hand-symbol" aria-hidden="true">？</span><span class="hand-name">未公開</span></span><span class="point-display"><strong id="test-cpu-score">0</strong>点</span></div>
+        <div><span>${transport ? '相手' : 'ランダムな相手'}</span><span id="test-cpu-hand" class="hand-display"><span class="hand-symbol" aria-hidden="true">？</span><span class="hand-name">未公開</span></span><span class="point-display"><strong id="test-cpu-score">0</strong>点</span></div>
         <div class="test-target"><span id="test-target">3点先取</span><small id="test-round"></small></div>
         <div><span>あなた</span><span id="test-self-hand" class="hand-display"><span class="hand-symbol" aria-hidden="true">？</span><span class="hand-name">未選択</span></span><span class="point-display"><strong id="test-self-score">0</strong>点</span></div>
       </div>
-      <canvas id="test-canvas" aria-label="左がランダムな相手、右があなたの棒人間"></canvas>
+      <canvas id="test-canvas" aria-label="左が相手、右があなたの棒人間"></canvas>
       <p id="test-message" role="status" aria-live="polite"></p>
       <div id="test-choice" class="test-buttons"><button data-target="3">3回勝負</button><button data-target="5">5回勝負</button></div>
       <div id="test-hands" class="test-buttons" hidden><button data-hand="rock"><span class="hand-choice-symbol" aria-hidden="true">✊</span><span>グー</span></button><button data-hand="scissors"><span class="hand-choice-symbol" aria-hidden="true">✌️</span><span>チョキ</span></button><button data-hand="paper"><span class="hand-choice-symbol" aria-hidden="true">✋</span><span>パー</span></button></div>
@@ -39,8 +42,8 @@ export class TestPlayView {
       <button id="test-resume" hidden>再開する</button>
       <button id="test-rematch" class="primary" hidden>もういちど</button>
       <button id="test-quit" class="text-button">タイトルへ戻る</button>`;
-    this.renderer = new TestRenderer(this.element<HTMLCanvasElement>('#test-canvas'));
-    this.game = new TestPlay(audio, (state) => this.render(state));
+    this.renderer = new BattleRenderer(this.element<HTMLCanvasElement>('#test-canvas'));
+    this.game = transport ? new MultiplayerGame(transport, audio, (state) => this.render(state)) : new TestPlay(audio, (state) => this.render(state));
     panel.querySelectorAll<HTMLButtonElement>('[data-target]').forEach((button) => {
       button.addEventListener('click', () => this.game.chooseTarget(Number(button.dataset.target) as 3 | 5));
     });
@@ -92,26 +95,30 @@ export class TestPlayView {
 
   pause(message?: string): void { this.game.pause(message); }
 
-  private render(state: TestState): void {
+  private render(state: BattleState): void {
     this.panel.dataset.phase = state.phase;
     const choice = state.phase === 'choice';
     const finished = state.phase === 'finished';
     const stopped = state.phase === 'paused' || state.phase === 'error';
-    this.element('#test-heading').textContent = finished ? state.message : 'テストプレイ';
+    this.element('#test-heading').textContent = finished ? state.score?.winner === 'host' ? 'あなたのかち！' : 'あなたのまけ！' : this.transport ? '二人対戦' : 'テストプレイ';
     this.element('#test-message').textContent = state.message;
     this.element('#test-message').classList.toggle('foul', state.phase === 'result' && state.result?.outcome.startsWith('foul') === true);
     this.element('#test-scoreboard').hidden = choice;
     this.element('#test-choice').hidden = !choice;
-    this.element('#test-hands').hidden = !['hand', 'cue'].includes(state.phase);
-    this.panel.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach((button) => { button.disabled = state.phase !== 'hand'; });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-target]').forEach((button) => { button.disabled = state.choiceLocked ?? false; });
+    this.element('#test-hands').hidden = !['hand', 'waiting', 'cue'].includes(state.phase);
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach((button) => { button.disabled = state.phase !== 'hand' || state.hand !== null; });
     this.element('#test-action-area').hidden = state.phase !== 'action';
     for (const action of ['attack', 'defend']) this.element<HTMLButtonElement>(`#test-${action}`).disabled = state.phase !== 'action' || state.action !== null;
     this.element('#test-details').hidden = !['result', 'finished'].includes(state.phase);
     this.element('#test-cpu-action').textContent = `相手：${actionText(state.opponentAction)}`;
     this.element('#test-self-action').textContent = `自分：${actionText(state.action)}`;
     this.element('#test-resume').hidden = !stopped;
+    this.element<HTMLButtonElement>('#test-resume').disabled = state.resumeLocked ?? false;
     this.element('#test-rematch').hidden = !finished;
-    this.element('#test-record').textContent = state.score ? `テストプレイ通算：${state.score.wins.host}勝${state.score.wins.guest}敗` : '3回勝負＝3点先取 ／ 5回勝負＝5点先取';
+    this.element('#test-quit').textContent = this.transport ? finished ? 'おわる' : '対戦を終了する' : 'タイトルへ戻る';
+    this.element<HTMLButtonElement>('#test-rematch').disabled = state.rematchLocked ?? false;
+    this.element('#test-record').textContent = state.score ? `${this.transport ? '対戦' : 'テストプレイ'}通算：${state.score.wins.host}勝${state.score.wins.guest}敗` : '3回勝負＝3点先取 ／ 5回勝負＝5点先取';
     this.element('#test-cpu-score').textContent = String(state.score?.points.guest ?? 0);
     this.element('#test-self-score').textContent = String(state.score?.points.host ?? 0);
     this.element('#test-target').textContent = `${state.score?.target ?? 3}点先取`;

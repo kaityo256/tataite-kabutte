@@ -1,4 +1,4 @@
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 export const ACTION_LIMIT_MS = 1000;
 export const SAME_TIME_MS = 20;
 export const ICE_GATHER_TIMEOUT_MS = 15_000;
@@ -12,3 +12,6 @@ export const AIKO_DISPLAY_MS = 800;
 export const RESULT_ANIMATION_MS = 1500;
 export const TEST_CPU_MIN_REACTION_MS = 150;
 export const TEST_CPU_MAX_REACTION_MS = 850;
+export const CUE_LEAD_MS = 1000;
+export const CUE_MIN_MARGIN_MS = 250;
+export const AUDIO_DURATION_TOLERANCE_MS = 20;

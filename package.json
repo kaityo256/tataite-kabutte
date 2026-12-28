@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build && node scripts/licenses.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "node scripts/smoke-multiplayer.mjs"
   },
   "dependencies": {
     "jsqr": "^1.4.0",
