@@ -85,7 +85,13 @@ ICE収集は15秒、最初の端末が回答QRを受け取ってからの接続�
 
 Viteの `base: './'` と `import.meta.env.BASE_URL` によりプロジェクト配下の相対パスを使用します。`dist/` の中身をHTTPSの静的ホストへ配置します。
 
-GitHubへ配置する場合は、Settings → Pages → SourceをGitHub Actionsに設定し、`Deploy to GitHub Pages` を手動実行します。`.github/workflows/check.yml` はpush/PR時の型チェック・全テスト・ビルドを定義しています。今回、GitHubへの作成・push・公開は行っていません。
+`main` へのpushで `.github/workflows/deploy.yml` が自動実行されます。Node.js 22で `npm ci` → `npm run check`（全テスト・型チェック・本番ビルド）を実行し、成功した `dist/` だけをGitHub Pagesへデプロイします。テストやビルドが失敗した場合は公開内容を更新しません。
+
+公開先：[たたいてかぶってジャンケンポン！](https://kaityo256.github.io/tataite-kabutte/)
+
+GitHub側のSettings → Pages → Sourceは **GitHub Actions**（`build_type: workflow`）を使用します。手動で再配信する場合は、Actions → `Deploy to GitHub Pages` → Run workflowで `main` を選択してください。デプロイは `main` のみを対象とし、同時実行を直列化しています。
+
+`.github/workflows/check.yml` はPRと `main` 以外へのpushで同じチェックを行います。`main` ではデプロイ用ワークフロー内で検証するため、push時の重複実行を避けています。
 
 ## 音声・クレジット
 
