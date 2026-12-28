@@ -1,0 +1,10 @@
+import { readFile, writeFile } from 'node:fs/promises';
+
+const libraries = [
+  ['qrcode', 'LICENSE'], ['jsqr', 'LICENSE'], ['pako', 'LICENSE'],
+  ['dijkstrajs', 'LICENSE'], ['pngjs', 'LICENSE'],
+];
+const notices = await Promise.all(libraries.map(async ([name, filename]) =>
+  `===== ${name} =====\n${await readFile(new URL(`../node_modules/${name}/${filename}`, import.meta.url), 'utf8')}`,
+));
+await writeFile(new URL('../dist/assets/THIRD_PARTY_LICENSES.txt', import.meta.url), notices.join('\n\n'));
