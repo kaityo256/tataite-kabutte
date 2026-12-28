@@ -134,8 +134,8 @@ ffmpeg -n -i public/assets/audio/voice/janken.wav -map 0:a:0 -vn -map_metadata -
 - Vite／Vitestを修正版に更新し、依存パッケージ取得時の既知の脆弱性を解消。npm auditは0件。
 - ヘッドレスChromeで実ファイルの再生・自然終了・停止後の状態・音量操作・クレジットを確認。Ogg/WAVはWeb Audioで同じ再生長にデコードされ、390×844の画面幅でも横スクロールがないことを確認。
 - ヘッドレスChromeでランダムな相手とのテストプレイを7ラウンド進め、3点先取で終了することを確認。手の非公開、pointerdownでの行動、時間切れ、反則と得点表示、5点先取への再戦、通算保持、画面を離れたときの中断・再開、タイトルへ戻った後の成績消去も確認。
-- 実際のGitHub Pages配下での読み込みは未検証。
-- iPhone↔iPhone / Android↔Android / iPhone↔Androidの接続・カメラ権限・QRの実際の読みやすさはすべて未検証。HTTPSでの配信も未検証。
+- GitHub Pagesへの自動デプロイが成功。公開URLからHTML・JavaScript・CSS・Ogg/WAVをHTTPSで取得し、ローカルの配信物との一致を確認。
+- iPhone↔iPhone / Android↔Android / iPhone↔Androidの接続・カメラ権限・QRの実際の読みやすさはすべて未検証。
 - 1台のテストプレイでは攻防入力・Canvas描画・再戦・バックグラウンド時の中断を実装。対人用の同期音声・対戦進行は未実装。
 
 通信が実機で成立することを確認した後、PLAN.mdのPhase 2の状態管理からPhase 3〜5へ進めます。
