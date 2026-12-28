@@ -182,3 +182,73 @@ describe('再生のライフサイクル', () => {
     for (const volume of [-1, 1.01, NaN, Infinity]) expect(() => manager.setVolume(volume)).toThrow();
   });
 });
+
+describe('効果音', () => {
+  it('6種類を先読みし、選択時は再取得せず掛け声と同じ音量につなぐ', async () => {
+    const manager = makeManager(); manager.setVolume(0.3);
+    const preparing = manager.prepareEffects();
+    expect(context().resume).toHaveBeenCalledOnce();
+    await preparing;
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(context().gain.gain.value).toBe(0.3);
+    await expect(manager.playEffect('select')).resolves.toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(6);
+    expect(context().sources[0]!.connect).toHaveBeenCalledWith(context().gain);
+    context().sources[0]!.onended?.();
+    expect(context().sources[0]!.disconnect).toHaveBeenCalledOnce();
+  });
+  it.each(['http', 'decode'])('効果音Oggの%s失敗でWAVを再生する', async (failure) => {
+    const manager = makeManager();
+    if (failure === 'http') vi.mocked(fetch).mockResolvedValueOnce(response(false) as Response);
+    const playing = manager.playEffect('hammer');
+    if (failure === 'decode') context().decodeAudioData.mockRejectedValueOnce(new Error('unsupported'));
+    await expect(playing).resolves.toBe(true);
+    expect(fetch).toHaveBeenCalledWith('/tataite-kabutte/assets/audio/se/hammer.wav', expect.anything());
+  });
+  it('効果音欠落でも掛け声が再生でき、効果音は再試行できる', async () => {
+    const manager = makeManager();
+    vi.mocked(fetch).mockResolvedValue(response(false) as Response);
+    await expect(manager.playEffect('guard')).resolves.toBe(false);
+    vi.mocked(fetch).mockResolvedValue(response() as Response);
+    const cue = manager.playCue(); await flush();
+    await expect(manager.playEffect('guard')).resolves.toBe(true);
+    expect(context().sources[0]!.stop).not.toHaveBeenCalled();
+    context().sources[0]!.onended?.(); await expect(cue).resolves.toBe('ended');
+  });
+  it('掛け声のstopと効果音の停止を独立させ、中断時は予約した得点音も止める', async () => {
+    const manager = makeManager();
+    await manager.playEffect('point', 180);
+    const point = context().sources[0]!;
+    expect(point.start).toHaveBeenCalledWith(5.18);
+    manager.stop(); expect(point.stop).not.toHaveBeenCalled();
+    manager.stopEffects(); expect(point.stop).toHaveBeenCalledOnce();
+    expect(point.disconnect).toHaveBeenCalledOnce();
+  });
+  it('効果音の準備中に画面を閉じた場合は遅れて再生しない', async () => {
+    let complete!: (value: Response) => void;
+    vi.mocked(fetch).mockReturnValue(new Promise((resolve) => { complete = resolve; }));
+    const manager = makeManager(); const playing = manager.playEffect('select');
+    manager.stopEffects(); complete(response() as Response);
+    await expect(playing).resolves.toBe(false);
+    expect(context().sources).toHaveLength(0);
+  });
+  it('応答しない読み込みをdisposeで終了し、タイマーを残さない', async () => {
+    vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+    const manager = makeManager(); const playing = manager.playEffect('select');
+    manager.dispose(); await expect(playing).resolves.toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('効果音読み込みの時間切れでも無音で継続', async () => {
+    vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+    const playing = makeManager().playEffect('select');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await expect(playing).resolves.toBe(false);
+  });
+  it('同時再生は4音までで、OS中断時に全て停止', async () => {
+    const manager = makeManager();
+    for (let i = 0; i < 5; i++) await manager.playEffect('select');
+    expect(context().sources[0]!.stop).toHaveBeenCalledOnce();
+    context().state = 'interrupted'; context().onstatechange?.();
+    for (const source of context().sources) expect(source.stop).toHaveBeenCalledOnce();
+  });
+});

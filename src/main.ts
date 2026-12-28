@@ -47,7 +47,7 @@ app.innerHTML = `
     <h2 id="credits-title">クレジット</h2>
     <p>掛け声は「掛け声を聴く」から試聴できます。</p>
     <p>掛け声：<strong>VOICEVOX:春日部つむぎ</strong><br><a href="https://voicevox.hiroshiba.jp/product/kasukabe_tsumugi/" target="_blank" rel="noopener noreferrer">提供元</a> · <a href="https://voicevox.hiroshiba.jp/term/" target="_blank" rel="noopener noreferrer">VOICEVOX利用規約</a> · <a href="https://tsumugi-official.studio.site/rule" target="_blank" rel="noopener noreferrer">春日部つむぎ利用規約</a></p>
-    <p>効果音：Kenney — <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener noreferrer">Interface Sounds</a> / <a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noopener noreferrer">Impact Sounds</a>（CC0 1.0）。素材配置済み・ゲーム中の再生は未実装。</p>
+    <p>効果音：Kenney — <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener noreferrer">Interface Sounds</a> / <a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noopener noreferrer">Impact Sounds</a>（CC0 1.0）。選択・接続・打撃・防御・反則・得点に使用。</p>
     <p>QR生成：qrcode / MIT<br>QR読み取り：jsQR / Apache-2.0<br>圧縮：pako / MIT・Zlib</p>
     <p><a href="${import.meta.env.BASE_URL}assets/CREDITS.md" target="_blank" rel="noopener noreferrer">ライブラリの出典と素材の配置状況</a></p>
     <button id="credits-close" autofocus>閉じる</button>
@@ -150,6 +150,7 @@ function render(state: PairingState): void {
       disconnect: (message) => peer.disconnect(message),
     });
     battle.open();
+    void audio.playEffect('connected');
   }
   if (state.phase === 'error' || state.phase === 'idle') {
     uiGeneration++;
@@ -173,6 +174,7 @@ element('#test-play').addEventListener('click', () => {
 });
 
 async function startCamera(): Promise<void> {
+  void audio.prepareEffects();
   show('camera-view');
   element('#camera-error').textContent = '';
   element('#retry-camera').hidden = true;
@@ -195,6 +197,7 @@ async function startCamera(): Promise<void> {
 element('#scan').addEventListener('click', () => { void startCamera(); });
 element('#retry-camera').addEventListener('click', () => { void startCamera(); });
 element('#show-qr').addEventListener('click', () => {
+  void audio.prepareEffects();
   if (peer.state.phase === 'error') peer.reset();
   show('qr-view');
   void peer.prepareQr();

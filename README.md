@@ -51,7 +51,7 @@ Copyright (c) 2026 H. Watanabe
 - [VOICEVOX ソフトウェア利用規約](https://voicevox.hiroshiba.jp/term/)
 - [春日部つむぎ利用規約](https://tsumugi-official.studio.site/rule)
 
-効果音（`public/assets/audio/se/`）は **Kenney / CC0 1.0** です。素材の対応表・取得元・付属ライセンスは [効果音の配置情報](public/assets/audio/se/README.md) を参照してください。勝利・敗北用の音と、ゲーム中の効果音再生は未実装です。
+効果音（`public/assets/audio/se/`）は **Kenney / CC0 1.0** です。素材の対応表・取得元・付属ライセンスは [効果音の配置情報](public/assets/audio/se/README.md) を参照してください。効果音はテストプレイ・二人対戦で再生され、画面の音量スライダーで掛け声と一緒に調整できます。勝利・敗北専用の音は未配置です。
 
 ### 第三者ライブラリ
 

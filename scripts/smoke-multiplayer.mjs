@@ -46,6 +46,30 @@ function cdp(method, params = {}, sessionId) {
 }
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const camera = `
+  window.__audioStarts = [];
+  const audioBytes = new WeakMap(), audioBuffers = new WeakMap();
+  const readBytes = Response.prototype.arrayBuffer;
+  Response.prototype.arrayBuffer = async function(...args) {
+    const bytes = await readBytes.apply(this, args);
+    audioBytes.set(bytes, this.url);
+    return bytes;
+  };
+  const decode = AudioContext.prototype.decodeAudioData;
+  AudioContext.prototype.decodeAudioData = async function(...args) {
+    const buffer = await decode.apply(this, args);
+    audioBuffers.set(buffer, audioBytes.get(args[0]));
+    return buffer;
+  };
+  const createSource = AudioContext.prototype.createBufferSource;
+  AudioContext.prototype.createBufferSource = function(...args) {
+    const source = createSource.apply(this, args);
+    const start = source.start.bind(source);
+    source.start = (...params) => {
+      start(...params);
+      window.__audioStarts.push({ url: audioBuffers.get(source.buffer), duration: source.buffer.duration, state: this.state });
+    };
+    return source;
+  };
   window.__cameraStreams = [];
   window.__peerConnections = [];
   const NativePeer = window.RTCPeerConnection;
@@ -168,6 +192,13 @@ try {
   for (const p of [host, guest]) assert.equal(await p.evaluate(`document.querySelector('#test-self-score').getBoundingClientRect().left > document.querySelector('#test-cpu-score').getBoundingClientRect().right + 100`), true);
   await host.screenshot('multiplayer-host'); await guest.screenshot('multiplayer-guest');
   console.log('Natural reveal, tie, guard, foul, timeout, pause/resume, scores and match result: passed');
+  for (const p of [host, guest]) {
+    const starts = await p.evaluate('window.__audioStarts');
+    for (const name of ['select', 'connected', 'hammer', 'guard', 'foul', 'point']) {
+      assert.ok(starts.some((sound) => sound.state === 'running' && sound.url.includes('/se/' + name + '.')), `Missing real Web Audio playback: ${name}; starts=${JSON.stringify(starts)}`);
+    }
+  }
+  console.log('All six sound effects decoded and started in both browser audio contexts: passed');
   await host.click('#test-rematch'); await delay(300);
   assert.equal(await guest.evaluate(`document.querySelector('#battle-view').dataset.phase`), 'finished');
   await guest.click('#test-rematch'); await both(host, guest, 'choice');
@@ -181,7 +212,15 @@ try {
   assert.ok((await host.text('#test-record')).includes('0勝0敗'));
   await host.evaluate(`window.__peerConnections.at(-1).close()`);
   for (const p of [host, guest]) await p.until(`!document.querySelector('#pairing').hidden && document.querySelector('#status').classList.contains('error')`);
+  await host.evaluate('Math.random = () => 0; window.__audioStarts = []');
   await host.click('#test-play'); await host.phase('choice'); await host.click('[data-target="3"]'); await host.phase('hand');
+  await host.click('[data-hand="scissors"]'); await host.phase('action');
+  await host.click('#test-defend'); await host.phase('result');
+  assert.ok((await host.text('#test-message')).includes('防御成功'));
+  const localSounds = await host.evaluate('window.__audioStarts');
+  assert.ok(localSounds.some((sound) => sound.url.includes('/se/select.')));
+  assert.ok(localSounds.some((sound) => sound.url.includes('/se/guard.')));
+  await host.phase('hand');
   await host.click('[data-hand="rock"]'); await host.phase('cue'); await host.click('#test-quit');
   await host.until(`!document.querySelector('#pairing').hidden`);
   assert.equal(await host.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);

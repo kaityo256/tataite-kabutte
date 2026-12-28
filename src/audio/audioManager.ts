@@ -2,6 +2,8 @@ import { AUDIO_LOAD_TIMEOUT_MS, AUDIO_RESUME_TIMEOUT_MS } from '../config';
 
 export type AudioState = 'idle' | 'loading' | 'ready' | 'playing' | 'error';
 export type PlaybackResult = 'ended' | 'stopped';
+export const EFFECT_NAMES = ['select', 'connected', 'hammer', 'guard', 'foul', 'point'] as const;
+export type SoundEffect = typeof EFFECT_NAMES[number];
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
@@ -11,7 +13,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
   ]).finally(() => clearTimeout(timer));
 }
 
-/** 掛け声のデコード・再生・停止を集約。再生時間をタイマーに置き換えない。 */
+/** 掛け声と効果音を同じ音量で管理。効果音の失敗は対戦を中断しない。 */
 export class AudioManager {
   private context: AudioContext | null = null;
   private gain: GainNode | null = null;
@@ -22,6 +24,11 @@ export class AudioManager {
   private pending = false;
   private volume = 0.8;
   private active: { source: AudioBufferSourceNode; finish: (result: PlaybackResult) => void } | null = null;
+  private effects = new Map<SoundEffect, AudioBuffer>();
+  private effectLoads = new Map<SoundEffect, Promise<AudioBuffer | null>>();
+  private effectAborts = new Set<AbortController>();
+  private effectSources = new Set<AudioBufferSourceNode>();
+  private effectGeneration = 0;
 
   constructor(
     private readonly baseUrl: string,
@@ -41,6 +48,7 @@ export class AudioManager {
       this.gain.gain.value = this.volume;
       this.gain.connect(context.destination);
       context.onstatechange = () => {
+        if (this.context === context && context.state !== 'running') this.stopEffects();
         if (this.context === context && context.state !== 'running' && (this.active || this.pending)) {
           this.stop();
           this.onInterrupted();
@@ -48,6 +56,91 @@ export class AudioManager {
       };
     }
     return this.context;
+  }
+
+  /** QR操作や対戦開始のユーザー操作内で呼び、効果音を先読みする。 */
+  async prepareEffects(): Promise<void> {
+    try {
+      const context = this.getContext();
+      const resumed = context.state === 'running' ? Promise.resolve() : context.resume();
+      await Promise.all([
+        withTimeout(resumed, AUDIO_RESUME_TIMEOUT_MS, '効果音を有効にできません。'),
+        ...EFFECT_NAMES.map((name) => this.loadEffect(context, name)),
+      ]);
+    } catch { /* 次のユーザー操作で再試行する。掛け声の準備とは独立。 */ }
+  }
+
+  private loadEffect(context: AudioContext, name: SoundEffect): Promise<AudioBuffer | null> {
+    const cached = this.effects.get(name);
+    if (cached) return Promise.resolve(cached);
+    const pending = this.effectLoads.get(name);
+    if (pending) return pending;
+    const abort = new AbortController();
+    this.effectAborts.add(abort);
+    const work = (async () => {
+      for (const extension of ['ogg', 'wav']) {
+        try {
+          const response = await fetch(`${this.baseUrl}assets/audio/se/${name}.${extension}`, { signal: abort.signal });
+          if (!response.ok) throw new Error('効果音を取得できません。');
+          const buffer = await context.decodeAudioData(await response.arrayBuffer());
+          if (abort.signal.aborted || context !== this.context) return null;
+          if (!Number.isFinite(buffer.duration) || buffer.duration <= 0) continue;
+          this.effects.set(name, buffer);
+          return buffer;
+        } catch {
+          if (abort.signal.aborted || context !== this.context) return null;
+        }
+      }
+      return null;
+    })();
+    const aborted = new Promise<null>((resolve) => {
+      abort.signal.addEventListener('abort', () => resolve(null), { once: true });
+    });
+    const loading = withTimeout(Promise.race([work, aborted]), AUDIO_LOAD_TIMEOUT_MS, '効果音の読み込みが時間切れです。')
+      .catch(() => null).finally(() => {
+        abort.abort();
+        this.effectAborts.delete(abort);
+        if (this.effectLoads.get(name) === loading) this.effectLoads.delete(name);
+      });
+    this.effectLoads.set(name, loading);
+    return loading;
+  }
+
+  /** 掛け声を止めずに再生。中断後に遅れて読み込まれた音は鳴らさない。 */
+  async playEffect(name: SoundEffect, delayMs = 0): Promise<boolean> {
+    const generation = this.effectGeneration;
+    try {
+      const context = this.getContext();
+      const resumed = context.state === 'running' ? Promise.resolve() : context.resume();
+      const [buffer] = await Promise.all([
+        this.loadEffect(context, name),
+        withTimeout(resumed, AUDIO_RESUME_TIMEOUT_MS, '効果音を有効にできません。'),
+      ]);
+      if (!buffer || generation !== this.effectGeneration || context !== this.context || context.state !== 'running') return false;
+      if (!Number.isFinite(delayMs) || delayMs < 0) return false;
+      if (this.effectSources.size >= 4) {
+        const oldest = this.effectSources.values().next().value!;
+        oldest.onended = null; oldest.stop(); oldest.disconnect(); this.effectSources.delete(oldest);
+      }
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.gain!);
+      source.onended = () => { this.effectSources.delete(source); source.disconnect(); };
+      this.effectSources.add(source);
+      try { source.start(context.currentTime + delayMs / 1000); }
+      catch { source.onended = null; source.disconnect(); this.effectSources.delete(source); return false; }
+      return true;
+    } catch { return false; }
+  }
+
+  stopEffects(): void {
+    this.effectGeneration++;
+    for (const source of this.effectSources) {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+    }
+    this.effectSources.clear();
   }
 
   /** ユーザー操作から、最初のawaitより前にresumeを呼ぶ。 */
@@ -168,6 +261,11 @@ export class AudioManager {
 
   dispose(): void {
     this.stop();
+    this.stopEffects();
+    for (const abort of this.effectAborts) abort.abort();
+    this.effectAborts.clear();
+    this.effectLoads.clear();
+    this.effects.clear();
     this.loadAbort?.abort();
     this.loading = null;
     this.loadAbort = null;

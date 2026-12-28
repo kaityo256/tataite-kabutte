@@ -1,5 +1,6 @@
 import { ACTION_LIMIT_MS } from '../config';
 import type { AudioManager } from '../audio/audioManager';
+import { BattleSounds } from '../audio/battleSounds';
 import { TestPlay } from '../game/testPlay';
 import { MultiplayerGame } from '../game/multiplayer';
 import type { BattleController, BattleState } from '../game/state';
@@ -19,8 +20,10 @@ export class BattleView {
   private raf = 0;
   private opened = false;
   private lastPhase = '';
+  private sounds: BattleSounds;
 
-  constructor(private readonly panel: HTMLElement, audio: AudioManager, onExit: () => void, private readonly transport?: GameTransport) {
+  constructor(private readonly panel: HTMLElement, private readonly audio: AudioManager, onExit: () => void, private readonly transport?: GameTransport) {
+    this.sounds = new BattleSounds(audio);
     panel.innerHTML = `
       <h2 id="test-heading">${transport ? '二人対戦' : 'テストプレイ'}</h2>
       <p class="test-note">${transport ? '相手と手を選び、掛け声が終わったら攻撃・防御！' : '相手の手・攻撃／防御はランダム'}</p>
@@ -49,10 +52,16 @@ export class BattleView {
     this.renderer = new BattleRenderer(this.element<HTMLCanvasElement>('#test-canvas'));
     this.game = transport ? new MultiplayerGame(transport, audio, (state) => this.render(state)) : new TestPlay(audio, (state) => this.render(state));
     panel.querySelectorAll<HTMLButtonElement>('[data-target]').forEach((button) => {
-      button.addEventListener('click', () => this.game.chooseTarget(Number(button.dataset.target) as 3 | 5));
+      button.addEventListener('click', () => {
+        void audio.playEffect('select');
+        this.game.chooseTarget(Number(button.dataset.target) as 3 | 5);
+      });
     });
     panel.querySelectorAll<HTMLButtonElement>('[data-hand]').forEach((button) => {
-      button.addEventListener('click', () => this.game.chooseHand(button.dataset.hand as Hand));
+      button.addEventListener('click', () => {
+        void audio.playEffect('select');
+        this.game.chooseHand(button.dataset.hand as Hand);
+      });
     });
     for (const action of ['attack', 'defend'] as const) {
       const button = this.element<HTMLButtonElement>(`#test-${action}`);
@@ -82,6 +91,7 @@ export class BattleView {
   }
 
   open(): void {
+    void this.audio.prepareEffects();
     this.opened = true;
     this.lastPhase = '';
     this.game.start();
@@ -107,6 +117,7 @@ export class BattleView {
   pause(message?: string): void { this.game.pause(message); }
 
   private render(state: BattleState): void {
+    this.sounds.update(state);
     this.panel.dataset.phase = state.phase;
     const choice = state.phase === 'choice';
     const finished = state.phase === 'finished';
