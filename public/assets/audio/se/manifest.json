@@ -1,0 +1,100 @@
+{
+  "license": "CC0-1.0",
+  "author": "Kenney",
+  "sources": {
+    "interface": {
+      "official": "https://kenney.nl/assets/interface-sounds",
+      "download": "https://codeload.github.com/Calinou/kenney-interface-sounds/zip/4596a49eaf5a533948d49a47467f606bcdea70ff",
+      "archiveSha256": "455fef659eac83c1acc90ec186a04f36fa3235066c8d15745f797801b34b94cc"
+    },
+    "impact": {
+      "official": "https://kenney.nl/assets/impact-sounds",
+      "download": "https://raw.githubusercontent.com/Efe-Oral/2D-Adventure-Game/1a4164cc909cc628f1a63146f8104a29039295e4/kenney_impactsounds.zip",
+      "archiveSha256": "029d734af1582474edf3a694d1b0cebc97c1c152f2f39fa34d4c2bafc5de77f8"
+    }
+  },
+  "sounds": [
+    {
+      "id": "select",
+      "usage": "選択",
+      "pack": "interface",
+      "original": "kenney-interface-sounds-4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/select_001.wav",
+      "originalSha256": "3d9e86003f8ebd1a3f6f3d8af65b6b682562a46d532ccd204dcba21305b950ff",
+      "durationSeconds": 0.062404,
+      "conversion": "Original WAV preserved; Ogg Vorbis quality 5 encoded.",
+      "files": {
+        "select.wav": "3d9e86003f8ebd1a3f6f3d8af65b6b682562a46d532ccd204dcba21305b950ff",
+        "select.ogg": "8e0684bc303c49b112bbe05f1b1a91a4c1b87e361b97e0dd54bcae2cb85fd4fb"
+      }
+    },
+    {
+      "id": "connected",
+      "usage": "接続完了",
+      "pack": "interface",
+      "original": "kenney-interface-sounds-4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/confirmation_001.wav",
+      "originalSha256": "f9d0ef5a5c740c2ac250ac3876db9e4340669044a5bf78ae09192918db3e2ebc",
+      "durationSeconds": 0.294603,
+      "conversion": "Original WAV preserved; Ogg Vorbis quality 5 encoded.",
+      "files": {
+        "connected.wav": "f9d0ef5a5c740c2ac250ac3876db9e4340669044a5bf78ae09192918db3e2ebc",
+        "connected.ogg": "d6754c0f3748bba681232381c7826be7c7a440ca38ce43ca759845c180e260ea"
+      }
+    },
+    {
+      "id": "hammer",
+      "usage": "打撃",
+      "pack": "impact",
+      "original": "Audio/impactSoft_heavy_000.ogg",
+      "originalSha256": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1",
+      "durationSeconds": 0.505102,
+      "conversion": "Original Ogg preserved; PCM 16-bit WAV decoded.",
+      "files": {
+        "hammer.ogg": "49e7ca88743fca974bb8676ea138b751cfd8f9033b5e7af8736c2a215d6edbc1",
+        "hammer.wav": "29a15db154ebd2dbb71238cc09ff014de78b6f81ac3d8c82a8c4ba52cf28675d"
+      }
+    },
+    {
+      "id": "guard",
+      "usage": "防御成功",
+      "pack": "impact",
+      "original": "Audio/impactMetal_medium_000.ogg",
+      "originalSha256": "a96f879fec0864a8938e0c745b6996a6c5679c16a234ce31a01cc995e8401003",
+      "durationSeconds": 0.271769,
+      "conversion": "Original Ogg preserved; PCM 16-bit WAV decoded.",
+      "files": {
+        "guard.ogg": "a96f879fec0864a8938e0c745b6996a6c5679c16a234ce31a01cc995e8401003",
+        "guard.wav": "15c7da188e930c7f5267c7c44849cc3c131bede74026d81ee3e5865540834066"
+      }
+    },
+    {
+      "id": "foul",
+      "usage": "反則",
+      "pack": "interface",
+      "original": "kenney-interface-sounds-4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/error_005.wav",
+      "originalSha256": "8e685ba1d408d3029c1a084a238265fa0a2b439d374fbfc8ba6cfef6edfefb7b",
+      "durationSeconds": 0.518095,
+      "conversion": "Original WAV preserved; Ogg Vorbis quality 5 encoded.",
+      "files": {
+        "foul.wav": "8e685ba1d408d3029c1a084a238265fa0a2b439d374fbfc8ba6cfef6edfefb7b",
+        "foul.ogg": "0288da03cc1e6dd156d06643aebe5e4eb65717d826f32b3dc155c88262467835"
+      }
+    },
+    {
+      "id": "point",
+      "usage": "得点",
+      "pack": "interface",
+      "original": "kenney-interface-sounds-4596a49eaf5a533948d49a47467f606bcdea70ff/addons/kenney_interface_sounds/confirmation_002.wav",
+      "originalSha256": "b23339f3fdcd9f54520ca73caa3a9ae93ecfb3675acdaf1468990feb5d55d5fa",
+      "durationSeconds": 0.561633,
+      "conversion": "Original WAV preserved; Ogg Vorbis quality 5 encoded.",
+      "files": {
+        "point.wav": "b23339f3fdcd9f54520ca73caa3a9ae93ecfb3675acdaf1468990feb5d55d5fa",
+        "point.ogg": "6099f227663089594b5271149db8fd5869f210248aca86d7ac6162f135e5ceec"
+      }
+    }
+  ],
+  "missing": [
+    "win",
+    "lose"
+  ]
+}

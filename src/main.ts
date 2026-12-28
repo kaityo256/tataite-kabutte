@@ -47,7 +47,7 @@ app.innerHTML = `
     <h2 id="credits-title">クレジット</h2>
     <p>掛け声は「掛け声を聴く」から試聴できます。</p>
     <p>掛け声：<strong>VOICEVOX:春日部つむぎ</strong><br><a href="https://voicevox.hiroshiba.jp/product/kasukabe_tsumugi/" target="_blank" rel="noopener noreferrer">提供元</a> · <a href="https://voicevox.hiroshiba.jp/term/" target="_blank" rel="noopener noreferrer">VOICEVOX利用規約</a> · <a href="https://tsumugi-official.studio.site/rule" target="_blank" rel="noopener noreferrer">春日部つむぎ利用規約</a></p>
-    <p>効果音：<a href="https://www.kenney.nl/assets/interface-sounds" target="_blank" rel="noopener noreferrer">Kenney – Interface Sounds</a>を利用予定。素材未取得・付属ライセンス未確認。</p>
+    <p>効果音：Kenney — <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener noreferrer">Interface Sounds</a> / <a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noopener noreferrer">Impact Sounds</a>（CC0 1.0）。素材配置済み・ゲーム中の再生は未実装。</p>
     <p>QR生成：qrcode / MIT<br>QR読み取り：jsQR / Apache-2.0<br>圧縮：pako / MIT・Zlib</p>
     <p><a href="${import.meta.env.BASE_URL}assets/CREDITS.md" target="_blank" rel="noopener noreferrer">ライブラリの出典と素材の配置状況</a></p>
     <button id="credits-close" autofocus>閉じる</button>
