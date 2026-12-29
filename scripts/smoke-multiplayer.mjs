@@ -254,7 +254,7 @@ try {
     assert.deepEqual(await host.evaluate(`Array.from(document.querySelectorAll('[data-difficulty]'), button => button.textContent)`), ['よわい', 'そこそこつよい', 'つよい']);
     await host.screenshot(`solo-${difficulty}-choice`);
     await host.click(`[data-difficulty="${difficulty}"]`); await host.phase('choice');
-    assert.ok((await host.text('#test-note')).includes(label));
+    assert.equal(await host.text('#test-note'), `CPUレベル:${label}`);
     await host.click('[data-target="3"]'); await host.phase('hand');
     assert.equal(await host.text('#test-opponent-name'), label);
     await host.click('[data-hand="scissors"]'); await host.phase('action');

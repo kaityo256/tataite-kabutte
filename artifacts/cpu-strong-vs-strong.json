@@ -1,0 +1,158 @@
+{
+  "output": "/home/watanabe/github/tataite-kabutte/artifacts/cpu-strong-vs-strong.gif",
+  "width": 390,
+  "height": 844,
+  "fps": 10,
+  "durationSeconds": 37.473531482000006,
+  "capturedFrames": 365,
+  "finalState": {
+    "phase": "result",
+    "round": "9ラウンド目",
+    "self": 1,
+    "opponent": 2,
+    "message": "攻撃成功！ 相手に1点。",
+    "action": "自分：防御 (1479ms)",
+    "opponentAction": "相手：攻撃 (1162ms)",
+    "accuracy": "100.0%"
+  },
+  "rounds": [
+    {
+      "phase": "tie",
+      "round": "1ラウンド目",
+      "self": 0,
+      "opponent": 0,
+      "message": "あいこ！ もう一度。",
+      "action": "自分：—",
+      "opponentAction": "相手：—",
+      "accuracy": "—"
+    },
+    {
+      "phase": "result",
+      "round": "2ラウンド目",
+      "self": 0,
+      "opponent": 0,
+      "message": "防御成功！ 得点なし。",
+      "action": "自分：防御 (765ms)",
+      "opponentAction": "相手：攻撃 (1481ms)",
+      "accuracy": "100.0%"
+    },
+    {
+      "phase": "result",
+      "round": "3ラウンド目",
+      "self": 0,
+      "opponent": 1,
+      "message": "攻撃成功！ 相手に1点。",
+      "action": "自分：防御 (1210ms)",
+      "opponentAction": "相手：攻撃 (920ms)",
+      "accuracy": "100.0%"
+    },
+    {
+      "phase": "result",
+      "round": "4ラウンド目",
+      "self": 0,
+      "opponent": 1,
+      "message": "防御成功！ 得点なし。",
+      "action": "自分：攻撃 (1444ms)",
+      "opponentAction": "相手：防御 (1032ms)",
+      "accuracy": "100.0%"
+    },
+    {
+      "phase": "result",
+      "round": "5ラウンド目",
+      "self": 1,
+      "opponent": 1,
+      "message": "攻撃成功！ あなたに1点！",
+      "action": "自分：攻撃 (617ms)",
+      "opponentAction": "相手：防御 (1384ms)",
+      "accuracy": "100.0%"
+    },
+    {
+      "phase": "tie",
+      "round": "6ラウンド目",
+      "self": 1,
+      "opponent": 1,
+      "message": "あいこ！ もう一度。",
+      "action": "自分：—",
+      "opponentAction": "相手：—",
+      "accuracy": "100.0%"
+    },
+    {
+      "phase": "result",
+      "round": "7ラウンド目",
+      "self": 1,
+      "opponent": 1,
+      "message": "防御成功！ 得点なし。",
+      "action": "自分：攻撃 (1375ms)",
+      "opponentAction": "相手：防御 (1256ms)",
+      "accuracy": "100.0%"
+    },
+    {
+      "phase": "tie",
+      "round": "8ラウンド目",
+      "self": 1,
+      "opponent": 1,
+      "message": "あいこ！ もう一度。",
+      "action": "自分：—",
+      "opponentAction": "相手：—",
+      "accuracy": "100.0%"
+    },
+    {
+      "phase": "result",
+      "round": "9ラウンド目",
+      "self": 1,
+      "opponent": 2,
+      "message": "攻撃成功！ 相手に1点。",
+      "action": "自分：防御 (1479ms)",
+      "opponentAction": "相手：攻撃 (1162ms)",
+      "accuracy": "100.0%"
+    }
+  ],
+  "cpu": "CPU_PROFILES.hard from src/game/cpu.ts",
+  "logs": [
+    [
+      {
+        "round": "2ラウンド目",
+        "own": "paper",
+        "other": "scissors",
+        "action": "defend",
+        "reactionMs": 761.2634806025318
+      },
+      {
+        "round": "3ラウンド目",
+        "own": "paper",
+        "other": "scissors",
+        "action": "defend",
+        "reactionMs": 1208.0592841416726
+      },
+      {
+        "round": "4ラウンド目",
+        "own": "scissors",
+        "other": "paper",
+        "action": "attack",
+        "reactionMs": 1442.262310044233
+      },
+      {
+        "round": "5ラウンド目",
+        "own": "paper",
+        "other": "rock",
+        "action": "attack",
+        "reactionMs": 616.7607606429841
+      },
+      {
+        "round": "7ラウンド目",
+        "own": "rock",
+        "other": "scissors",
+        "action": "attack",
+        "reactionMs": 1373.0696295723264
+      },
+      {
+        "round": "9ラウンド目",
+        "own": "scissors",
+        "other": "rock",
+        "action": "defend",
+        "reactionMs": 1476.2525012096303
+      }
+    ]
+  ],
+  "note": "Native solo-mode UI with a hard CPU opponent. Player inputs automated using the same hard CPU profile. No labels or game outcomes modified. Silent GIF."
+}

@@ -144,7 +144,7 @@ export class BattleView {
     const stopped = state.phase === 'paused' || state.phase === 'error';
     this.element('#test-heading').textContent = finished ? state.score?.winner === 'host' ? 'あなたのかち！' : 'あなたのまけ！' : this.transport ? '二人対戦' : 'ひとりで遊ぶ';
     this.element('#test-note').textContent = this.transport ? '相手と手を選び、掛け声が終わったら攻撃・防御！'
-      : !difficulty && profile ? `${profile.label}：${profile.description}` : 'CPUと対戦します。相手のつよさは3種類。';
+      : !difficulty && profile ? `CPUレベル:${profile.label}` : 'CPUと対戦します。相手のつよさは3種類。';
     this.element('#test-opponent-name').textContent = this.transport ? '相手' : profile?.label ?? 'CPU';
     if (!this.transport) this.element('#test-difficulty').hidden = !difficulty;
     this.element('#test-controls').hidden = difficulty;
