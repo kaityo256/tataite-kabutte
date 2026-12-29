@@ -17,7 +17,7 @@
 ## 効果音
 
 - 提供元：**Kenney** — [Interface Sounds](https://kenney.nl/assets/interface-sounds) / [Impact Sounds](https://kenney.nl/assets/impact-sounds)。両パックとも付属ライセンスで **CC0 1.0** を確認。
-- 選択、接続完了、打撃、防御成功、反則、得点の6種類を `audio/se/` にOggとWAVで配置。テストプレイ・二人対戦で再生。勝利・敗北の専用演出音は未配置。
+- 選択、接続完了、打撃、防御成功、反則、得点の6種類を `audio/se/` にOggとWAVで配置。ひとりで遊ぶ・二人対戦で再生。勝利・敗北の専用演出音は未配置。
 - [用途と元ファイルの対応・取得元・変換内容](audio/se/README.md) / [Interface Sounds付属ライセンス](audio/se/licenses/kenney-interface-sounds.txt) / [Impact Sounds付属ライセンス](audio/se/licenses/kenney-impact-sounds.txt)
 
 ## 使用ライブラリ

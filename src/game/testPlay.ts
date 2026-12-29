@@ -1,23 +1,26 @@
 import {
   ACTION_LIMIT_MS, AIKO_DISPLAY_MS, MATCH_START_DELAY_MS, RESULT_ANIMATION_MS,
-  TEST_CPU_MAX_REACTION_MS, TEST_CPU_MIN_REACTION_MS,
 } from '../config';
 import type { AudioManager } from '../audio/audioManager';
 import type { ActionRecord, Hand, RoundResult, Target } from '../types';
 import { isHand, judgeActions, judgeRps } from './rules';
 import { applyResult, newMatch } from './score';
 import { initialBattle, type BattleState } from './state';
+import { CPU_PROFILES, isCpuDifficulty, type CpuDifficulty, type CpuProfile } from './cpu';
+import { recordAction } from './statistics';
 
 export type TestState = BattleState;
 
 type CueAudio = Pick<AudioManager, 'prepare' | 'playCue' | 'stop'>;
 const initial = initialBattle;
 
-/** 1端末用のテストプレイ。host=自分、guest=ランダムな相手。通信状態は扱わない。 */
+/** 1端末用のCPU対戦。host=自分、guest=CPU。通信状態は扱わない。 */
 export class TestPlay {
   private state: TestState = initial();
   private cpuHand: Hand = 'rock';
-  private cpuAction: ActionRecord = { action: 'attack', reactionMs: TEST_CPU_MIN_REACTION_MS };
+  private cpuAction: ActionRecord = { action: 'none', reactionMs: null };
+  private cpuDecisionRoll = 0;
+  private cpuReactionMs = 0;
   private actualCpuAction: ActionRecord | null = null;
   private generation = 0;
   private timers = new Set<ReturnType<typeof setTimeout>>();
@@ -27,6 +30,7 @@ export class TestPlay {
     private readonly onChange: (state: TestState) => void,
     private readonly random: () => number = Math.random,
     private readonly now: () => number = () => performance.now(),
+    private readonly profiles: Readonly<Record<CpuDifficulty, CpuProfile>> = CPU_PROFILES,
   ) {}
 
   get snapshot(): TestState { return this.state; }
@@ -56,7 +60,12 @@ export class TestPlay {
   start(): void {
     this.invalidate();
     this.state = initial();
-    this.update({ phase: 'choice', message: '何点先取で遊びますか？' });
+    this.update({ phase: 'difficulty', message: '相手のつよさを選んでください。' });
+  }
+
+  chooseDifficulty(difficulty: CpuDifficulty): void {
+    if (this.state.phase !== 'difficulty' || !isCpuDifficulty(difficulty)) return;
+    this.update({ phase: 'choice', cpuDifficulty: difficulty, message: '何点先取で遊びますか？' });
   }
 
   chooseTarget(target: Target): void {
@@ -80,10 +89,13 @@ export class TestPlay {
   private beginRound(): void {
     this.invalidate();
     this.cpuHand = (['rock', 'scissors', 'paper'] as const)[Math.floor(this.random() * 3)]!;
-    this.cpuAction = {
-      action: this.random() < 0.5 ? 'attack' : 'defend',
-      reactionMs: TEST_CPU_MIN_REACTION_MS + Math.floor(this.random() * (TEST_CPU_MAX_REACTION_MS - TEST_CPU_MIN_REACTION_MS)),
-    };
+    // 自分の手の選択前に抽選。行動だけはジャンケンの勝敗に応じて後で決める。
+    this.cpuDecisionRoll = this.random();
+    this.cpuReactionMs = this.profiles[this.state.cpuDifficulty!].sampleReactionMs(this.random);
+    if (!Number.isFinite(this.cpuReactionMs) || this.cpuReactionMs < 0) {
+      this.fail(new Error('CPUの反応時間の設定が不正です。'));
+      return;
+    }
     this.actualCpuAction = null;
     this.update({ phase: 'hand', round: this.state.round + 1, hand: null, opponentHand: null,
       action: null, opponentAction: null, actionStartedAt: null, rpsWinner: null, result: null,
@@ -108,12 +120,16 @@ export class TestPlay {
       this.later(() => this.beginRound(), AIKO_DISPLAY_MS);
       return;
     }
+    const action = this.profiles[this.state.cpuDifficulty!].chooseAction(rps === -1, this.cpuDecisionRoll);
+    // 将来、裾の長い分布を使って期限を超えた場合も、CPUは時間切れとして確定する。
+    this.cpuAction = this.cpuReactionMs < ACTION_LIMIT_MS
+      ? { action, reactionMs: this.cpuReactionMs } : { action: 'none', reactionMs: null };
     this.update({ phase: 'action', opponentHand: this.cpuHand, rpsWinner: rps === 1 ? 'host' : 'guest',
       actionStartedAt: this.now(), message: rps === 1 ? 'ジャンケンに勝った！ 攻撃？ 防御？' : 'ジャンケンに負けた！ 攻撃？ 防御？' });
     this.later(() => {
       this.actualCpuAction = this.cpuAction;
       this.settle();
-    }, this.cpuAction.reactionMs!);
+    }, this.cpuAction.reactionMs ?? ACTION_LIMIT_MS);
     this.later(() => {
       if (this.state.phase !== 'action') return;
       if (!this.state.action) this.update({ action: { action: 'none', reactionMs: null } });
@@ -143,7 +159,9 @@ export class TestPlay {
     const result = judgeActions(winner, winner === 'host' ? self : cpu, winner === 'host' ? cpu : self);
     const score = applyResult(this.state.score!, `round-${this.state.round}`, result);
     this.invalidate();
-    this.update({ phase: 'result', opponentAction: cpu, result, score, message: resultMessage(result, self, cpu) });
+    this.update({ phase: 'result', opponentAction: cpu, result, score,
+      statistics: recordAction(this.state.statistics, winner === 'host', self),
+      message: resultMessage(result, self, cpu) });
     this.later(() => {
       if (score.winner) this.update({ phase: 'finished', message: score.winner === 'host' ? 'あなたのかち！' : 'あなたのまけ！' });
       else this.beginRound();
@@ -151,7 +169,7 @@ export class TestPlay {
   }
 
   pause(message = '画面を離れたため中断しました。「再開する」で続けられます。'): void {
-    if (['inactive', 'choice', 'finished', 'paused', 'error'].includes(this.state.phase)) return;
+    if (['inactive', 'difficulty', 'choice', 'finished', 'paused', 'error'].includes(this.state.phase)) return;
     const scored = this.state.phase === 'result';
     this.invalidate();
     this.update({ phase: 'paused', actionStartedAt: null,
@@ -168,8 +186,8 @@ export class TestPlay {
   rematch(): void {
     if (this.state.phase !== 'finished') return;
     this.invalidate();
-    this.update({ phase: 'choice', hand: null, opponentHand: null, action: null, opponentAction: null,
-      actionStartedAt: null, result: null, rpsWinner: null, message: 'もういちど！ 何点先取で遊びますか？' });
+    this.update({ phase: 'difficulty', hand: null, opponentHand: null, action: null, opponentAction: null,
+      actionStartedAt: null, result: null, rpsWinner: null, message: 'もういちど！ 相手のつよさを選んでください。' });
   }
 
   end(): void {

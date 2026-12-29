@@ -147,6 +147,14 @@ const both = (a, b, phase) => Promise.all([a.phase(phase), b.phase(phase)]);
 try {
   await mkdir('test-results', { recursive: true });
   const host = await page(), guest = await page();
+  const reactionSamples = new Map([[host, []], [guest, []]]);
+  const rememberReactions = async () => {
+    for (const p of [host, guest]) {
+      const reaction = (await p.text('#test-self-action')).match(/\((\d+)ms\)/);
+      assert.ok(reaction);
+      reactionSamples.get(p).push(Number(reaction[1]));
+    }
+  };
   await pair(host, guest);
   console.log('QR exchange, camera cleanup, DataChannel and automatic match choice: passed');
   await Promise.all([host.click('[data-target="5"]'), guest.click('[data-target="3"]')]);
@@ -155,20 +163,26 @@ try {
   await chooseHands(host, guest, 'rock', 'rock');
   await both(host, guest, 'tie'); await both(host, guest, 'hand');
   assert.equal(await host.text('#test-self-score'), '0');
+  for (const p of [host, guest]) assert.equal(await p.text('#test-accuracy'), '—');
   await chooseHands(host, guest); await both(host, guest, 'action');
   await guest.click('#test-defend'); await delay(180); await host.click('#test-attack');
   await both(host, guest, 'result');
   assert.ok((await host.text('#test-message')).includes('防御成功'));
+  await rememberReactions();
+  for (const p of [host, guest]) assert.equal(await p.text('#test-accuracy'), '100.0%');
   await both(host, guest, 'hand');
   await chooseHands(host, guest, 'rock', 'paper'); await both(host, guest, 'action');
   await host.click('#test-attack'); await delay(180); await guest.click('#test-defend');
   await both(host, guest, 'result');
   assert.ok((await host.text('#test-message')).includes('反則'));
+  await rememberReactions();
+  for (const p of [host, guest]) assert.equal(await p.text('#test-accuracy'), '50.0%');
   assert.equal(await host.text('#test-cpu-score'), '1'); assert.equal(await guest.text('#test-self-score'), '1');
   await both(host, guest, 'hand');
   await chooseHands(host, guest); await both(host, guest, 'result');
   assert.ok((await host.text('#test-self-action')).includes('何もしない'));
   assert.ok((await guest.text('#test-self-action')).includes('何もしない'));
+  for (const p of [host, guest]) assert.equal(await p.text('#test-accuracy'), '33.3%');
   await both(host, guest, 'hand');
   await chooseHands(host, guest);
   await guest.evaluate(`Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));`);
@@ -183,12 +197,21 @@ try {
     await chooseHands(host, guest); await both(host, guest, 'action');
     await host.click('#test-attack'); await delay(180); await guest.click('#test-defend');
     await both(host, guest, 'result');
+    await rememberReactions();
     assert.equal(await host.text('#test-self-score'), String(point));
     assert.equal(await guest.text('#test-cpu-score'), String(point));
     await both(host, guest, point === 3 ? 'finished' : 'hand');
   }
   assert.equal(await host.text('#test-heading'), 'あなたのかち！'); assert.equal(await guest.text('#test-heading'), 'あなたのまけ！');
   assert.ok((await host.text('#test-record')).includes('1勝0敗')); assert.ok((await guest.text('#test-record')).includes('0勝1敗'));
+  const averages = new Map();
+  for (const p of [host, guest]) {
+    assert.equal(await p.text('#test-accuracy'), '66.7%');
+    const samples = reactionSamples.get(p);
+    const average = await p.text('#test-average-reaction');
+    assert.ok(Math.abs(parseInt(average) - samples.reduce((a, b) => a + b, 0) / samples.length) <= 1);
+    averages.set(p, average);
+  }
   for (const p of [host, guest]) assert.equal(await p.evaluate(`document.querySelector('#test-self-score').getBoundingClientRect().left > document.querySelector('#test-cpu-score').getBoundingClientRect().right + 100`), true);
   await host.screenshot('multiplayer-host'); await guest.screenshot('multiplayer-guest');
   console.log('Natural reveal, tie, guard, foul, timeout, pause/resume, scores and match result: passed');
@@ -206,26 +229,51 @@ try {
   await both(host, guest, 'hand');
   assert.equal(await host.text('#test-target'), '5点先取'); assert.equal(await host.text('#test-self-score'), '0');
   assert.ok((await host.text('#test-record')).includes('1勝0敗'));
+  for (const p of [host, guest]) {
+    assert.equal(await p.text('#test-accuracy'), '66.7%');
+    assert.equal(await p.text('#test-average-reaction'), averages.get(p));
+  }
   await guest.click('#test-quit');
   for (const p of [host, guest]) await p.until(`!document.querySelector('#pairing').hidden`);
   await pair(host, guest);
   assert.ok((await host.text('#test-record')).includes('0勝0敗'));
+  for (const p of [host, guest]) {
+    assert.equal(await p.text('#test-accuracy'), '—');
+    assert.equal(await p.text('#test-average-reaction'), '—');
+  }
   await host.evaluate(`window.__peerConnections.at(-1).close()`);
   for (const p of [host, guest]) await p.until(`!document.querySelector('#pairing').hidden && document.querySelector('#status').classList.contains('error')`);
-  await host.evaluate('Math.random = () => 0; window.__audioStarts = []');
-  await host.click('#test-play'); await host.phase('choice'); await host.click('[data-target="3"]'); await host.phase('hand');
-  await host.click('[data-hand="scissors"]'); await host.phase('action');
-  await host.click('#test-defend'); await host.phase('result');
-  assert.ok((await host.text('#test-message')).includes('防御成功'));
-  const localSounds = await host.evaluate('window.__audioStarts');
-  assert.ok(localSounds.some((sound) => sound.url.includes('/se/select.')));
-  assert.ok(localSounds.some((sound) => sound.url.includes('/se/guard.')));
-  await host.phase('hand');
-  await host.click('[data-hand="rock"]'); await host.phase('cue'); await host.click('#test-quit');
-  await host.until(`!document.querySelector('#pairing').hidden`);
+  assert.equal(await host.text('#test-play'), 'ひとりで遊ぶ');
+  for (const [difficulty, label] of [['easy', 'よわい'], ['normal', 'そこそこつよい'], ['hard', 'つよい']]) {
+    await host.evaluate('Math.random = () => 0; window.__audioStarts = []');
+    await host.click('#test-play'); await host.phase('difficulty');
+    assert.equal(await host.text('#test-accuracy'), '—');
+    assert.equal(await host.text('#test-average-reaction'), '—');
+    assert.equal(await host.text('#test-heading'), 'ひとりで遊ぶ');
+    assert.equal(await host.evaluate(`document.activeElement.dataset.difficulty`), 'easy');
+    assert.deepEqual(await host.evaluate(`Array.from(document.querySelectorAll('[data-difficulty]'), button => button.textContent)`), ['よわい', 'そこそこつよい', 'つよい']);
+    await host.screenshot(`solo-${difficulty}-choice`);
+    await host.click(`[data-difficulty="${difficulty}"]`); await host.phase('choice');
+    assert.ok((await host.text('#test-note')).includes(label));
+    await host.click('[data-target="3"]'); await host.phase('hand');
+    assert.equal(await host.text('#test-opponent-name'), label);
+    await host.click('[data-hand="scissors"]'); await host.phase('action');
+    await host.click('#test-defend'); await host.phase('result');
+    assert.ok((await host.text('#test-message')).includes('防御成功'));
+    assert.ok((await host.text('#test-cpu-action')).includes('攻撃 (500ms)'));
+    assert.equal(await host.text('#test-accuracy'), '100.0%');
+    assert.equal(await host.text('#test-average-reaction'), (await host.text('#test-self-action')).match(/\((\d+ms)\)/)[1]);
+    const localSounds = await host.evaluate('window.__audioStarts');
+    assert.ok(localSounds.some((sound) => sound.url.includes('/se/select.')));
+    assert.ok(localSounds.some((sound) => sound.url.includes('/se/guard.')));
+    await host.screenshot(`solo-${difficulty}-result`);
+    await host.phase('hand');
+    await host.click('[data-hand="rock"]'); await host.phase('cue'); await host.click('#test-quit');
+    await host.until(`!document.querySelector('#pairing').hidden`);
+  }
   assert.equal(await host.evaluate(`document.documentElement.scrollWidth <= innerWidth`), true);
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ realWebRTC: 'passed', rematch: 'passed', endAndClear: 'passed', rePair: 'passed', disconnect: 'passed', localTestPlay: 'passed', errors, screenshots: 'test-results/multiplayer-{host,guest}.png' }, null, 2));
+  console.log(JSON.stringify({ realWebRTC: 'passed', rematch: 'passed', endAndClear: 'passed', rePair: 'passed', disconnect: 'passed', soloDifficulties: 'easy, normal, hard passed', errors, screenshots: 'test-results/' }, null, 2));
 } finally {
   for (const { reject, timer } of pending.values()) { clearTimeout(timer); reject(new Error('Browser closing')); }
   pending.clear(); browser.kill();

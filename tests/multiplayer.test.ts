@@ -297,3 +297,55 @@ describe('中断・入力検証・後始末', () => {
     expect(s.games.host.snapshot.score?.wins).toEqual({ host: 0, guest: 0 });
   });
 });
+
+describe('ふたりで遊ぶの通算行動成績', () => {
+  it('自分の反応時間と正解行動を、結果の勝敗とは独立に集計する', async () => {
+    const s = pair(); await start(s); await hit(s);
+    expect(s.games.host.snapshot.statistics).toEqual({ rounds: 1, correctActions: 1, reactionCount: 1, totalReactionMs: 100 });
+    expect(s.games.guest.snapshot.statistics).toEqual({ rounds: 1, correctActions: 1, reactionCount: 1, totalReactionMs: 350 });
+    const report = s.logs.find(({ body }) => body.type === 'ROUND_RESULT')!.body;
+    s.inject('guest', report); s.inject('guest', report);
+    expect(s.games.guest.snapshot.statistics.rounds).toBe(1);
+    await until(s, 'hand'); hands(s); await until(s, 'action');
+    await actAt(s, 'host', 'defend', 100); await actAt(s, 'guest', 'attack', 200);
+    await until(s, 'result');
+    expect(s.games.host.snapshot.statistics).toEqual({ rounds: 2, correctActions: 1, reactionCount: 2, totalReactionMs: 200 });
+    expect(s.games.guest.snapshot.statistics).toEqual({ rounds: 2, correctActions: 1, reactionCount: 2, totalReactionMs: 550 });
+  });
+  it('あいこ・未確定中断を除外し、時間切れを不正解として記録する', async () => {
+    const s = pair(); await start(s); hands(s, 'rock', 'rock'); await until(s, 'tie');
+    expect(s.games.host.snapshot.statistics.rounds).toBe(0); expect(s.games.guest.snapshot.statistics.rounds).toBe(0);
+    await until(s, 'hand'); hands(s); await until(s, 'action');
+    s.games.host.act('attack'); s.games.host.pause(); await until(s, 'paused');
+    expect(s.games.host.snapshot.statistics.rounds).toBe(0); expect(s.games.guest.snapshot.statistics.rounds).toBe(0);
+    s.games.host.resume(); s.games.guest.resume(); await until(s, 'hand');
+    hands(s); await until(s, 'result');
+    for (const game of Object.values(s.games)) {
+      expect(game.snapshot.statistics).toEqual({ rounds: 1, correctActions: 0, reactionCount: 0, totalReactionMs: 0 });
+    }
+  });
+  it('判定直後の中断でも受理済み成績を維持し、再開後に二重集計しない', async () => {
+    const s = pair(); await start(s);
+    s.setLatency((from, body) => from === 'host' && body.type === 'ACTION' ? 300 : 10);
+    hands(s); await until(s, 'action');
+    await actAt(s, 'host', 'attack', 100); await actAt(s, 'guest', 'defend', 200);
+    await advance(15); s.games.guest.pause(); await until(s, 'paused');
+    for (const game of Object.values(s.games)) expect(game.snapshot.statistics.rounds).toBe(1);
+    expect(s.games.guest.snapshot.statistics.totalReactionMs).toBe(200);
+    s.games.host.resume(); s.games.guest.resume(); await until(s, 'hand');
+    for (const game of Object.values(s.games)) expect(game.snapshot.statistics.rounds).toBe(1);
+  });
+  it('再戦で引き継ぎ、終了・再接続時にリセットする', async () => {
+    const s = pair(); await start(s);
+    for (let i = 0; i < 3; i++) { await hit(s); await until(s, i === 2 ? 'finished' : 'hand'); }
+    s.games.host.rematch(); s.games.guest.rematch(); await until(s, 'choice');
+    for (const game of Object.values(s.games)) expect(game.snapshot.statistics.rounds).toBe(3);
+    s.games.host.chooseTarget(3); s.games.guest.chooseTarget(5); await until(s, 'hand');
+    expect(s.games.host.snapshot.statistics.totalReactionMs).toBe(300);
+    expect(s.games.guest.snapshot.statistics.totalReactionMs).toBe(1050);
+    s.games.host.end(); s.games.guest.end();
+    for (const game of Object.values(s.games)) expect(game.snapshot.statistics.rounds).toBe(0);
+    await connect(s);
+    for (const game of Object.values(s.games)) expect(game.snapshot.statistics).toEqual({ rounds: 0, correctActions: 0, reactionCount: 0, totalReactionMs: 0 });
+  });
+});

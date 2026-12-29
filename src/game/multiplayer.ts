@@ -7,6 +7,7 @@ import { otherPlayer, type ActionRecord, type Hand, type PlayerId, type RoundRes
 import { chooseTarget, isHand, judgeActions, judgeRps } from './rules';
 import { applyResult, newMatch, type ScoreState } from './score';
 import { initialBattle, type BattleState } from './state';
+import { initialStatistics, recordAction } from './statistics';
 
 function ensure(value: unknown): asserts value { if (!value) throw new Error('対戦の状態が一致しません。'); }
 const samePair = (a: Pair<number>, b: Pair<number>) => a.host === b.host && a.guest === b.guest;
@@ -17,6 +18,7 @@ type CueAudio = Pick<AudioManager, 'prepare' | 'playCue' | 'stop' | 'cueDuration
 export class MultiplayerGame {
   private state = initialBattle();
   private score: ScoreState | null = null;
+  private statistics = initialStatistics();
   private active = false;
   private unsubscribe: (() => void) | null = null;
   private generation = 0;
@@ -64,7 +66,7 @@ export class MultiplayerGame {
       wins: { host: this.score.wins.guest, guest: this.score.wins.host }, winner: this.displayPlayer(this.score.winner) };
   }
   private update(patch: Partial<BattleState>): void {
-    this.state = { ...this.state, ...patch, score: this.displayScore(),
+    this.state = { ...this.state, ...patch, score: this.displayScore(), statistics: this.statistics,
       choiceLocked: this.choices[this.me] !== null, rematchLocked: this.rematchReady[this.me],
       resumeLocked: this.resuming || this.resumeReady[this.me] || !this.pauseId,
       phaseStartedAt: patch.phase && patch.phase !== this.state.phase ? this.now() : this.state.phaseStartedAt };
@@ -256,7 +258,10 @@ export class MultiplayerGame {
     const actions = rps === 0 ? null : this.pair(this.state.action!, this.remoteAction!);
     const winner: PlayerId = rps === 1 ? 'host' : 'guest';
     const result = actions ? judgeActions(winner, actions[winner], actions[otherPlayer(winner)]) : null;
-    if (result) this.score = applyResult(this.score!, `${this.matchId}:${this.roundId}`, result);
+    if (result) {
+      this.score = applyResult(this.score!, `${this.matchId}:${this.roundId}`, result);
+      this.statistics = recordAction(this.statistics, winner === this.me, actions![this.me]);
+    }
     const report: RoundReport = { type: 'ROUND_RESULT', ...this.scope(), hands, actions, result,
       points: { ...this.score!.points }, wins: { ...this.score!.wins } };
     this.reportDone = true;
@@ -278,6 +283,7 @@ export class MultiplayerGame {
       expected = applyResult(expected, `${this.matchId}:${this.roundId}`, result);
     }
     ensure(samePair(expected.points, body.points) && samePair(expected.wins, body.wins));
+    if (rps !== 0) this.statistics = recordAction(this.statistics, (rps === 1 ? 'host' : 'guest') === this.me, body.actions![this.me]);
     this.score = expected; this.reportDone = true; this.pendingReport = null;
     if (this.state.phase === 'paused') this.update({}); else { ensure(this.localEnded); this.animate(body); }
   }
@@ -448,7 +454,7 @@ export class MultiplayerGame {
     this.pendingReport = null; this.cue = null; this.clock = null;
     this.animationDone = { host: false, guest: false }; this.rematchReady = { host: false, guest: false }; this.resumeReady = { host: false, guest: false };
     this.pauseId = this.pauseCounter = this.cueCounter = this.cueAttempts = 0;
-    this.score = null; this.state = initialBattle(); this.onChange(this.state);
+    this.score = null; this.statistics = initialStatistics(); this.state = initialBattle(); this.onChange(this.state);
   }
   private fail(message: string): void { this.end(); this.transport.disconnect(message); }
 }

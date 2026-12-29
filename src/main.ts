@@ -4,7 +4,8 @@ import { drawQr } from './qr/generator';
 import { Scanner } from './qr/scanner';
 import { AudioManager } from './audio/audioManager';
 import { BattleView } from './ui/battle';
-import siteQrUrl from '../qrcode.png';
+
+const siteQrUrl = `${import.meta.env.BASE_URL}assets/images/qrcode.png`;
 
 const app = document.querySelector<HTMLElement>('#app')!;
 app.innerHTML = `
@@ -18,7 +19,7 @@ app.innerHTML = `
     <button id="scan" class="primary"><span id="scanned" aria-hidden="true">○</span><span>相手をスキャンする</span><span id="scan-state" class="button-state">未完了</span></button>
     <button id="show-qr"><span id="self-read" aria-hidden="true">○</span><span>自分をスキャンしてもらう</span><span id="qr-state" class="button-state">未完了</span></button>
     <p class="hint">片方がQRを見せる → 相手が読む → 役割を交代</p>
-    <button id="test-play" class="test-play-button" aria-description="1台で、ランダムな相手と遊べます">テストプレイ</button>
+    <button id="test-play" class="test-play-button" aria-description="1台で、3種類のつよさのCPUと遊べます">ひとりで遊ぶ</button>
   </section>
   <section id="qr-view" hidden aria-label="接続用QRコード">
     <h2>このQRを相手に見せてください</h2>
@@ -49,7 +50,6 @@ app.innerHTML = `
     <p>掛け声：<strong>VOICEVOX:春日部つむぎ</strong><br><a href="https://voicevox.hiroshiba.jp/product/kasukabe_tsumugi/" target="_blank" rel="noopener noreferrer">提供元</a> · <a href="https://voicevox.hiroshiba.jp/term/" target="_blank" rel="noopener noreferrer">VOICEVOX利用規約</a> · <a href="https://tsumugi-official.studio.site/rule" target="_blank" rel="noopener noreferrer">春日部つむぎ利用規約</a></p>
     <p>効果音：Kenney — <a href="https://kenney.nl/assets/interface-sounds" target="_blank" rel="noopener noreferrer">Interface Sounds</a> / <a href="https://kenney.nl/assets/impact-sounds" target="_blank" rel="noopener noreferrer">Impact Sounds</a>（CC0 1.0）。選択・接続・打撃・防御・反則・得点に使用。</p>
     <p>QR生成：qrcode / MIT<br>QR読み取り：jsQR / Apache-2.0<br>圧縮：pako / MIT・Zlib</p>
-    <p><a href="${import.meta.env.BASE_URL}assets/CREDITS.md" target="_blank" rel="noopener noreferrer">ライブラリの出典と素材の配置状況</a></p>
     <button id="credits-close" autofocus>閉じる</button>
   </dialog>
   <dialog id="site-qr" aria-labelledby="site-qr-title" aria-describedby="site-qr-description">
